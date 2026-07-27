@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>mod_loader_WebApp</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #0f1115; color: #e7edf9; }
+    .card { max-width: 1260px; background: #171c25; border: 1px solid #2b3445; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    h2, h3 { margin: 0 0 12px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mod-item { border: 1px solid #334059; border-radius: 8px; padding: 8px; background: #0d1320; }
+    .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .hint { color: #98a9c7; font-size: 12px; margin-top: 6px; line-height: 1.45; }
+    .ok { color: #6ce7a7; }
+    .warn { color: #ffd38d; }
+    .err { color: #ff8f8f; }
+    button, input, select, textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #34435d; background: #0d1320; color: #e9edf5; padding: 9px 10px; }
+    button { cursor: pointer; border: none; background: #1b4cff; font-weight: 700; }
+    button:hover { filter: brightness(1.08); }
+    textarea { min-height: 220px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .checkbox { display: flex; gap: 8px; align-items: flex-start; }
+    .checkbox input { width: auto; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>mod_loader_WebApp</h2>
+    <div class="hint">
+      Erzeugt für jede ausgewählte Mod eine eigene <span class="mono">modsldr.lua</span>
+      direkt im jeweiligen Mod-Ordner unter <span class="mono">example.base/resources/</span>.
+      Abhängigkeiten werden pro Mod automatisch aufgelöst und als <span class="mono">ensure ...</span> eingetragen.
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <input id="baseLabel" readonly placeholder="Base: nicht gewählt" />
+      <input id="resourcesLabel" readonly placeholder="resources/: nicht gefunden" />
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <button id="pickBaseBtn">Example.base wählen</button>
+      <select id="groupSelect"></select>
+      <button id="scanGroupBtn">[example]/Gruppe scannen</button>
+    </div>
+    <div class="hint">
+      Tipp: Wähle den Ordner <span class="mono">txData/&lt;example.base&gt;</span>, nicht den übergeordneten <span class="mono">txData</span>-Ordner.
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Gefundene Mods (mit .lua-Dateien)</h3>
+    <div class="row3" style="margin-bottom:10px;">
+      <button id="selectAllBtn">Alle auswählen</button>
+      <button id="selectNoneBtn">Auswahl leeren</button>
+      <button id="generateBtn">modsldr.lua Dateien erzeugen</button>
+    </div>
+    <div id="modsList" class="mods"></div>
+  </div>
+
+  <div class="card">
+    <h3>Vorschau (alle erzeugten modsldr.lua)</h3>
+    <textarea id="loaderPreview" placeholder="Hier erscheinen die erzeugten modsldr.lua-Dateien"></textarea>
+    <div class="row3" style="margin-top:10px;">
+      <button id="saveLoaderBtn">modsldr.lua Dateien in Mod-Ordnern speichern</button>
+      <button id="copyLoaderBtn">In Zwischenablage kopieren</button>
+      <button id="saveJsonBtn">Auswahl als modsldr.selection.json speichern</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Log</h3>
+    <textarea id="log" readonly></textarea>
+  </div>
+
+  <script>
+    const state = {
+      baseHandle: null,
+      resourcesHandle: null,
+      groups: new Map(),
+      groupMods: [],
+      resourceIndex: new Map(),
+      resourceMetaCache: new Map(),
+      duplicateResourceNames: new Map(),
+      generatedText: "",
+      generatedLoaders: []
+    };
+
+    const baseLabel = document.getElementById("baseLabel");
+    const resourcesLabel = document.getElementById("resourcesLabel");
+    const groupSelect = document.getElementById("groupSelect");
+    const modsList = document.getElementById("modsList");
+    const loaderPreview = document.getElementById("loaderPreview");
+    const logEl = document.getElementById("log");
+
+    function log(msg, cls = "") {
+      logEl.value += `${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+      if (cls) console.log(`[${cls}] ${msg}`);
+    }
+
+    async function readFileTextIfExists(dirHandle, filename) {
+      try {
+        const fh = await dirHandle.getFileHandle(filename);
+        return await (await fh.getFile()).text();
+      } catch (_) {
+        return "";
+      }
+    }
+
+    async function collectLuaFiles(dirHandle, prefix = "") {
+      const out = [];
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (handle.kind === "file") {
+          if (name.toLowerCase().endsWith(".lua")) {
+            out.push(prefix ? `${prefix}/${name}` : name);
+          }
+        } else {
+          const nested = await collectLuaFiles(handle, prefix ? `${prefix}/${name}` : name);
+          for (const n of nested) out.push(n);
+        }
+      }
+      return out;
+    }
+
+    function parseDependencies(text) {
+      const deps = new Set();
+      if (!text) return deps;
+
+      const singleRegex = /^\s*dependency\s+['"]([^'"]+)['"]/gmi;
+      let m;
+      while ((m = singleRegex.exec(text)) !== null) {
+        deps.add(m[1].trim());
+      }
+
+      const tableRegex = /dependencies\s*\{([\s\S]*?)\}/gmi;
+      let t;
+      while ((t = tableRegex.exec(text)) !== null) {
+        const inner = t[1];
+        const strRegex = /['"]([^'"]+)['"]/g;
+        let s;
+        while ((s = strRegex.exec(inner)) !== null) {
+          deps.add(s[1].trim());
+        }
+      }
+
+      return deps;
+    }
+
+    async function analyzeResource(resourceName, relPath, resourceHandle) {
+      const manifest = (await readFileTextIfExists(resourceHandle, "fxmanifest.lua"))
+        || (await readFileTextIfExists(resourceHandle, "__resource.lua"));
+      const luaFiles = await collectLuaFiles(resourceHandle);
+      const dependencies = [...parseDependencies(manifest)];
+
+      return {
+        name: resourceName,
+        relPath,
+        luaFiles,
+        dependencies
+      };
+    }
+
+    async function buildResourceIndex() {
+      state.resourceIndex.clear();
+      state.duplicateResourceNames.clear();
+      state.resourceMetaCache.clear();
+
+      for (const [groupName, groupHandle] of state.groups.entries()) {
+        for await (const [entryName, entryHandle] of groupHandle.entries()) {
+          if (entryHandle.kind !== "directory") continue;
+          const relPath = `resources/${groupName}/${entryName}`;
+
+          if (state.resourceIndex.has(entryName)) {
+            const arr = state.duplicateResourceNames.get(entryName) || [];
+            arr.push(relPath);
+            state.duplicateResourceNames.set(entryName, arr);
+            continue;
+          }
+
+          state.resourceIndex.set(entryName, {
+            name: entryName,
+            groupName,
+            relPath,
+            handle: entryHandle
+          });
+        }
+      }
+    }
+
+    async function getResourceMetaByName(resourceName) {
+      if (state.resourceMetaCache.has(resourceName)) {
+        return state.resourceMetaCache.get(resourceName);
+      }
+
+      const entry = state.resourceIndex.get(resourceName);
+      if (!entry) return null;
+
+      const meta = await analyzeResource(resourceName, entry.relPath, entry.handle);
+      state.resourceMetaCache.set(resourceName, meta);
+      return meta;
+    }
+
+    function renderMods(mods) {
+      modsList.innerHTML = "";
+      for (const mod of mods) {
+        const div = document.createElement("div");
+        div.className = "mod-item";
+        const deps = mod.dependencies.length ? mod.dependencies.join(", ") : "-";
+        const sampleLua = mod.luaFiles.slice(0, 3).join(", ");
+
+        div.innerHTML = `
+          <label class="checkbox">
+            <input type="checkbox" id="mod_${mod.name}" />
+            <div>
+              <b>${mod.name}</b> <span class="hint mono">(${mod.relPath})</span>
+              <div class="hint">Lua-Dateien: ${mod.luaFiles.length}</div>
+              <div class="hint">Dependencies: <span class="mono">${deps}</span></div>
+              <div class="hint">Beispiele: <span class="mono">${sampleLua || "-"}</span></div>
+            </div>
+          </label>
+        `;
+        modsList.appendChild(div);
+      }
+    }
+
+    async function scanSelectedGroup() {
+      if (!state.resourcesHandle) {
+        log("ERROR: Erst Example.base wählen.", "err");
+        return;
+      }
+
+      const groupName = groupSelect.value;
+      const groupHandle = state.groups.get(groupName);
+      if (!groupHandle) {
+        log(`ERROR: Gruppe ${groupName} nicht gefunden.`, "err");
+        return;
+      }
+
+      log(`Scanne ${groupName} auf Mods mit .lua ...`);
+      const mods = [];
+
+      for await (const [name, handle] of groupHandle.entries()) {
+        if (handle.kind !== "directory") continue;
+        const relPath = `resources/${groupName}/${name}`;
+        const meta = await analyzeResource(name, relPath, handle);
+        if (meta.luaFiles.length > 0) {
+          mods.push(meta);
+          state.resourceMetaCache.set(name, meta);
+        }
+      }
+
+      mods.sort((a, b) => a.name.localeCompare(b.name));
+      state.groupMods = mods;
+      renderMods(mods);
+      log(`OK: ${mods.length} Mods mit Lua in ${groupName} gefunden.`, "ok");
+    }
+
+    function getSelectedMods() {
+      const selected = [];
+      for (const mod of state.groupMods) {
+        const chk = document.getElementById(`mod_${mod.name}`);
+        if (chk && chk.checked) selected.push(mod.name);
+      }
+      return selected;
+    }
+
+    async function resolveDependenciesForMod(modName) {
+      const ordered = [];
+      const visiting = new Set();
+      const done = new Set();
+      const missing = new Set();
+      const builtinDeps = new Set();
+
+      async function visit(name) {
+        if (done.has(name)) return;
+        if (visiting.has(name)) return;
+        visiting.add(name);
+
+        const meta = await getResourceMetaByName(name);
+        if (!meta) {
+          missing.add(name);
+          visiting.delete(name);
+          return;
+        }
+
+        for (const dep of meta.dependencies) {
+          if (!dep) continue;
+          if (dep.startsWith("/")) {
+            builtinDeps.add(dep);
+            continue;
+          }
+          if (!state.resourceIndex.has(dep)) {
+            missing.add(dep);
+            continue;
+          }
+          await visit(dep);
+        }
+
+        visiting.delete(name);
+        done.add(name);
+        ordered.push(name);
+      }
+
+      await visit(modName);
+      return { ordered, missing: [...missing], builtinDeps: [...builtinDeps] };
+    }
+
+    function buildPerModLoaderContent(modName, resolved) {
+      const now = new Date().toISOString();
+      const lines = [];
+      lines.push("## ------------------------------------------------------------");
+      lines.push("## mod_loader_WebApp generated file");
+      lines.push(`## mod: ${modName}`);
+      lines.push(`## generated_at: ${now}`);
+      lines.push("## usage: exec resources/<group>/<mod>/modsldr.lua");
+      lines.push("## ------------------------------------------------------------");
+      lines.push("");
+
+      if (resolved.builtinDeps.length > 0) {
+        lines.push("## Built-in dependencies (manual):");
+        for (const dep of resolved.builtinDeps) lines.push(`## - ${dep}`);
+        lines.push("");
+      }
+
+      lines.push("## Ensure order (dependencies + mod):");
+      for (const name of resolved.ordered) {
+        lines.push(`ensure ${name}`);
+      }
+      lines.push("");
+
+      if (resolved.missing.length > 0) {
+        lines.push("## Missing dependencies (install manually):");
+        for (const dep of resolved.missing) lines.push(`## - ${dep}`);
+        lines.push("");
+      }
+
+      return lines.join("\n");
+    }
+
+    async function generateLoader() {
+      const selected = getSelectedMods();
+      if (selected.length === 0) {
+        log("WARN: Keine Mods ausgewählt.", "warn");
+        return;
+      }
+
+      const generated = [];
+      const previewParts = [];
+
+      for (const modName of selected) {
+        const modMeta = await getResourceMetaByName(modName);
+        if (!modMeta) {
+          log(`WARN: Mod nicht mehr gefunden: ${modName}`, "warn");
+          continue;
+        }
+
+        const resolved = await resolveDependenciesForMod(modName);
+        const content = buildPerModLoaderContent(modName, resolved);
+        const relOutput = `${modMeta.relPath}/modsldr.lua`;
+
+        generated.push({
+          modName,
+          relOutput,
+          content,
+          missing: resolved.missing,
+          builtinDeps: resolved.builtinDeps
+        });
+
+        previewParts.push(`-- FILE: ${relOutput}\n${content}\n`);
+      }
+
+      state.generatedLoaders = generated;
+      state.generatedText = previewParts.join("\n");
+      loaderPreview.value = state.generatedText;
+
+      log(`OK: ${generated.length} einzelne modsldr.lua Vorschauen erzeugt.`, "ok");
+      const totalMissing = generated.reduce((sum, g) => sum + g.missing.length, 0);
+      if (totalMissing > 0) {
+        log(`WARN: ${totalMissing} fehlende Abhängigkeiten insgesamt (siehe Vorschau).`, "warn");
+      }
+    }
+
+    async function saveTextToBase(filename, content) {
+      if (!state.baseHandle) {
+        log("ERROR: Erst Example.base wählen.", "err");
+        return false;
+      }
+
+      const fh = await state.baseHandle.getFileHandle(filename, { create: true });
+      const w = await fh.createWritable();
+      await w.write(content);
+      await w.close();
+      return true;
+    }
+
+    async function pickBase() {
+      try {
+        const base = await window.showDirectoryPicker({ mode: "readwrite" });
+        state.baseHandle = base;
+        baseLabel.value = `Base: ${base.name}`;
+
+        state.resourcesHandle = await base.getDirectoryHandle("resources");
+        resourcesLabel.value = "resources/: gefunden";
+
+        state.groups.clear();
+        for await (const [name, handle] of state.resourcesHandle.entries()) {
+          if (handle.kind === "directory") {
+            state.groups.set(name, handle);
+          }
+        }
+
+        const names = [...state.groups.keys()].sort((a, b) => a.localeCompare(b));
+        groupSelect.innerHTML = "";
+        for (const name of names) {
+          const o = document.createElement("option");
+          o.value = name;
+          o.textContent = name;
+          groupSelect.appendChild(o);
+        }
+        if (state.groups.has("[example]")) {
+          groupSelect.value = "[example]";
+        }
+
+        await buildResourceIndex();
+        log(`OK: Base gewählt (${base.name}), ${names.length} Ressourcen-Gruppen gefunden.`, "ok");
+      } catch (err) {
+        log(`ERROR: Base-Auswahl fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    }
+
+    document.getElementById("pickBaseBtn").addEventListener("click", pickBase);
+    document.getElementById("scanGroupBtn").addEventListener("click", async () => {
+      try {
+        await scanSelectedGroup();
+      } catch (err) {
+        log(`ERROR: Scan fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    });
+
+    document.getElementById("selectAllBtn").addEventListener("click", () => {
+      for (const mod of state.groupMods) {
+        const chk = document.getElementById(`mod_${mod.name}`);
+        if (chk) chk.checked = true;
+      }
+    });
+
+    document.getElementById("selectNoneBtn").addEventListener("click", () => {
+      for (const mod of state.groupMods) {
+        const chk = document.getElementById(`mod_${mod.name}`);
+        if (chk) chk.checked = false;
+      }
+    });
+
+    document.getElementById("generateBtn").addEventListener("click", async () => {
+      try {
+        await generateLoader();
+      } catch (err) {
+        log(`ERROR: Erzeugung fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    });
+
+    document.getElementById("saveLoaderBtn").addEventListener("click", async () => {
+      try {
+        if (!state.generatedText) await generateLoader();
+        if (!state.generatedText) return;
+        for (const item of state.generatedLoaders) {
+          await saveTextToBase(item.relOutput, item.content);
+          log(`OK: ${item.relOutput} gespeichert.`, "ok");
+        }
+      } catch (err) {
+        log(`ERROR: Speichern fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    });
+
+    document.getElementById("copyLoaderBtn").addEventListener("click", async () => {
+      try {
+        if (!state.generatedText) await generateLoader();
+        if (!state.generatedText) return;
+        await navigator.clipboard.writeText(state.generatedText);
+        log("OK: modsldr.lua in Zwischenablage kopiert.", "ok");
+      } catch (err) {
+        log(`ERROR: Kopieren fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    });
+
+    document.getElementById("saveJsonBtn").addEventListener("click", async () => {
+      try {
+        const payload = {
+          generatedAt: new Date().toISOString(),
+          group: groupSelect.value || null,
+          selectedMods: getSelectedMods()
+        };
+        await saveTextToBase("modsldr.selection.json", JSON.stringify(payload, null, 2));
+        log("OK: modsldr.selection.json gespeichert.", "ok");
+      } catch (err) {
+        log(`ERROR: JSON-Speichern fehlgeschlagen: ${err.message || err}`, "err");
+      }
+    });
+  </script>
+</body>
+</html>

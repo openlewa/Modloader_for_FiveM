@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>mod_loader_WebApp</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #0f1115; color: #e7edf9; }
+    .card { max-width: 1240px; background: #171c25; border: 1px solid #2b3445; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    h2, h3 { margin: 0 0 12px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    button, input, select, textarea, label.chk { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #34435d; background: #0d1320; color: #e9edf5; padding: 9px 10px; }
+    button { cursor: pointer; border: none; background: #1b4cff; font-weight: 700; }
+    button:hover { filter: brightness(1.08); }
+    textarea { min-height: 280px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .hint { color: #95a5c6; font-size: 12px; line-height: 1.45; margin-top: 8px; }
+    .ok { color: #5fe08c; } .warn { color: #ffb86c; } .err { color: #ff6b6b; }
+    .chk { display: flex; gap: 8px; align-items: center; justify-content: flex-start; }
+    .chk input { width: auto; }
+    .box { border: 1px dashed #3a4660; border-radius: 8px; padding: 10px; }
+    .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    a { color: #84b9ff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>mod_loader_WebApp (Chrome / Standalone .html)</h2>
+    <div class="hint">
+      <b>Wichtig:</b> Als Basisordner den <b>Example.base</b>-Ordner in <span class="mono">txData</span> wählen (z. B. <span class="mono">txData/Qbox.base</span>), <b>nicht</b> den reinen <span class="mono">txData</span>-Ordner.
+    </div>
+
+    <div class="row" style="margin-top:10px;">
+      <input id="srcLabel" readonly placeholder="Quelle: nicht gewählt" />
+      <input id="dstLabel" readonly placeholder="Ziel: nicht gewählt" />
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <button id="pickSrcBtn">Quelle wählen (dein Repo Base)</button>
+      <button id="pickDstBtn">Ziel wählen (dein Server Base)</button>
+      <button id="applyBtn">Ausgewählte Änderungen anwenden</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Ressourcen-Auswahl</h3>
+    <div id="resourceList" class="row"></div>
+    <div class="hint">Fehlende Ressourcen werden protokolliert. Bei Lizenz-Ressourcen erscheint ein Download-Link.</div>
+  </div>
+
+  <div class="card">
+    <h3>Config-Übernahme / Merge</h3>
+    <div class="row3">
+      <label class="chk"><input id="mergeServerCfg" type="checkbox" checked /> server.cfg wichtige Werte aus Ziel übernehmen</label>
+      <label class="chk"><input id="mergeVmenuCfg" type="checkbox" checked /> vMenu permissions Principals aus Ziel übernehmen</label>
+      <label class="chk"><input id="openCompareOnApply" type="checkbox" /> Vor Apply immer Compare-Editor öffnen</label>
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <select id="compareFileSelect"></select>
+      <button id="loadCompareBtn">Compare laden</button>
+      <button id="saveOverrideBtn">Merge-Text als Override speichern</button>
+    </div>
+    <div class="split" style="margin-top:10px;">
+      <textarea id="srcText" placeholder="Quelle"></textarea>
+      <textarea id="dstText" placeholder="Ziel"></textarea>
+      <textarea id="mergedText" placeholder="Merge / bearbeitbar"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Log</h3>
+    <textarea id="log" readonly></textarea>
+  </div>
+
+  <script>
+    const CORE_FILES = [
+      "server.cfg",
+      "ox.cfg",
+      "resources/[qbx]/qbx_core/config/server.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_hudcomponents/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_disableservices/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_ignore/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_entitiesblacklist/config.lua",
+      "resources/[qbx]/qbx_density/client/main.lua",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "resources/[gamemods]/vMenu/config/addons.json",
+      "resources/[ox]/ox_inventory/data/shops.lua",
+      "resources/[npwd]/npwd/dist/html/index.html",
+      "resources/[npwd]/npwd/dist/html/assets/phone-scale-override.css",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/README.md"
+    ];
+
+    const MODULES = [
+      { id: "lemon-revive", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/lemon-revive", required: false, link: "https://github.com/808LEMON/lemon-revive-main/tree/main/lemon-revive-main" },
+      { id: "freedom-strike-download", label: "Freedom-Strike-Minigame (Download)", path: "(extern)", required: false, externalOnly: true, link: "https://github.com/openlewa/Freedom-Strike-Minigame" },
+      { id: "cuchi-computer-download", label: "cuchi_computer (Download)", path: "(extern)", required: false, externalOnly: true, link: "https://github.com/Cu-chi/cuchi_computer" },
+      { id: "pvp-zones", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-zones" },
+      { id: "pvp-spawn-protection", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-spawn-protection" },
+      { id: "pvp-combat-hotzones", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-combat-hotzones" },
+      { id: "pvp-killfeed-stats", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-killfeed-stats" },
+      { id: "pvp-weapon-balance", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-weapon-balance" },
+      { id: "pvp-risk-reward", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-risk-reward" },
+      { id: "pvp-shop-staff", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-shop-staff" },
+      { id: "pvp-dual-weaponwheel", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-dual-weaponwheel" },
+      { id: "pvp-freedomstrike-crypto", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-freedomstrike-crypto" },
+      { id: "pvp-police-vehicle-theft", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-police-vehicle-theft" },
+      { id: "pvp-npc-retaliation", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-npc-retaliation" },
+      { id: "pvp-wanted-plus", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-wanted-plus" },
+      { id: "pvp-smokegrenades", path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/pvp-smokegrenades" }
+    ];
+
+    const COMPARE_FILES = [
+      "server.cfg",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "ox.cfg"
+    ];
+
+    const manualOverrides = {};
+    let srcBaseHandle = null;
+    let dstBaseHandle = null;
+
+    const srcLabel = document.getElementById("srcLabel");
+    const dstLabel = document.getElementById("dstLabel");
+    const logEl = document.getElementById("log");
+    const compareFileSelect = document.getElementById("compareFileSelect");
+
+    function log(msg, cls = "") {
+      logEl.value += `${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+      if (cls) console.log(`[${cls}] ${msg}`);
+    }
+
+    function splitPath(relPath) {
+      return relPath.split("/").filter(Boolean);
+    }
+
+    async function getDirHandle(baseHandle, relDir, create = false) {
+      let cur = baseHandle;
+      for (const part of splitPath(relDir)) {
+        cur = await cur.getDirectoryHandle(part, { create });
+      }
+      return cur;
+    }
+
+    async function getParentDirAndName(baseHandle, relPath, create = false) {
+      const parts = splitPath(relPath);
+      const name = parts.pop();
+      const parentRel = parts.join("/");
+      const parent = parentRel ? await getDirHandle(baseHandle, parentRel, create) : baseHandle;
+      return { parent, name };
+    }
+
+    async function readTextIfExists(baseHandle, relPath) {
+      try {
+        const { parent, name } = await getParentDirAndName(baseHandle, relPath, false);
+        const fh = await parent.getFileHandle(name);
+        return await (await fh.getFile()).text();
+      } catch (_) {
+        return "";
+      }
+    }
+
+    async function writeText(baseHandle, relPath, content) {
+      const { parent, name } = await getParentDirAndName(baseHandle, relPath, true);
+      const fh = await parent.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(content);
+      await w.close();
+    }
+
+    async function copyFileBinary(srcBase, dstBase, relPath) {
+      const { parent: sp, name: sn } = await getParentDirAndName(srcBase, relPath, false);
+      const sf = await sp.getFileHandle(sn);
+      const file = await sf.getFile();
+      const { parent: dp, name: dn } = await getParentDirAndName(dstBase, relPath, true);
+      const df = await dp.getFileHandle(dn, { create: true });
+      const w = await df.createWritable();
+      await w.write(await file.arrayBuffer());
+      await w.close();
+    }
+
+    async function copyDirRecursive(srcDir, dstDir) {
+      for await (const [name, handle] of srcDir.entries()) {
+        if (handle.kind === "file") {
+          const file = await handle.getFile();
+          const out = await dstDir.getFileHandle(name, { create: true });
+          const w = await out.createWritable();
+          await w.write(await file.arrayBuffer());
+          await w.close();
+        } else {
+          const next = await dstDir.getDirectoryHandle(name, { create: true });
+          await copyDirRecursive(handle, next);
+        }
+      }
+    }
+
+    async function copyDirByPath(srcBase, dstBase, relPath) {
+      const srcDir = await getDirHandle(srcBase, relPath, false);
+      const { parent, name } = await getParentDirAndName(dstBase, relPath, true);
+      try { await parent.removeEntry(name, { recursive: true }); } catch (_) {}
+      const dstDir = await parent.getDirectoryHandle(name, { create: true });
+      await copyDirRecursive(srcDir, dstDir);
+    }
+
+    function mergeServerCfg(sourceText, targetText) {
+      const preservePatterns = [
+        /^endpoint_add_tcp\b/i,
+        /^endpoint_add_udp\b/i,
+        /^sv_maxclients\b/i,
+        /^set steam_webApiKey\b/i,
+        /^sets tags\b/i,
+        /^sv_licenseKey\b/i,
+        /^sv_hostname\b/i,
+        /^sets sv_projectName\b/i,
+        /^sets sv_projectDesc\b/i,
+        /^sets locale\b/i,
+        /^load_server_icon\b/i,
+        /^set sv_enforceGameBuild\b/i,
+        /^set mysql_connection_string\b/i,
+        /^add_ace group\.admin command allow\b/i,
+        /^add_principal identifier\.fivem:[^\s]+\s+group\.admin\b/i,
+        /^add_principal identifier\.steam:[^\s]+\s+group\.admin\b/i
+      ];
+
+      const srcLines = sourceText.split(/\r?\n/);
+      const dstLines = targetText.split(/\r?\n/);
+
+      for (let i = 0; i < srcLines.length; i++) {
+        for (const pattern of preservePatterns) {
+          if (pattern.test(srcLines[i])) {
+            const replacement = dstLines.find((line) => pattern.test(line));
+            if (replacement) srcLines[i] = replacement;
+            break;
+          }
+        }
+      }
+      return srcLines.join("\n");
+    }
+
+    function mergeVmenuPermissions(sourceText, targetText) {
+      const srcLines = sourceText.split(/\r?\n/);
+      const dstLines = targetText.split(/\r?\n/);
+      const principalRegex = /^\s*add_principal\s+identifier\.[^\s]+\s+group\.[^\s]+/i;
+
+      const targetPrincipals = dstLines.filter((l) => principalRegex.test(l.trim()));
+      if (targetPrincipals.length === 0) return sourceText;
+
+      const cleaned = srcLines.filter((l) => !principalRegex.test(l.trim()));
+      let insertedAdmin = false;
+      let insertedMod = false;
+      const out = [];
+      const targetAdmin = targetPrincipals.filter((x) => /group\.admin\b/i.test(x));
+      const targetMod = targetPrincipals.filter((x) => /group\.moderator\b/i.test(x));
+
+      const dedupe = (arr) => {
+        const seen = new Set();
+        return arr.filter((line) => {
+          const key = line.trim().toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      };
+
+      const adminUnique = dedupe(targetAdmin);
+      const modUnique = dedupe(targetMod);
+      const restUnique = dedupe(targetPrincipals.filter((x) => !/group\.(admin|moderator)\b/i.test(x)));
+
+      for (const line of cleaned) {
+        out.push(line);
+        if (!insertedAdmin && line.trim().toLowerCase().startsWith("# admin group players")) {
+          for (const p of adminUnique) out.push(p);
+          insertedAdmin = true;
+        }
+        if (!insertedMod && line.trim().toLowerCase().startsWith("# moderator group players")) {
+          for (const p of modUnique) out.push(p);
+          insertedMod = true;
+        }
+      }
+
+      if (!insertedAdmin && adminUnique.length > 0) {
+        out.push("");
+        out.push("# übernommen aus Ziel-Config (admin principals)");
+        for (const p of adminUnique) out.push(p);
+      }
+
+      if (!insertedMod && modUnique.length > 0) {
+        out.push("");
+        out.push("# übernommen aus Ziel-Config (moderator principals)");
+        for (const p of modUnique) out.push(p);
+      }
+
+      if (restUnique.length > 0) {
+        out.push("");
+        out.push("# übernommen aus Ziel-Config (weitere principals)");
+        for (const p of restUnique) out.push(p);
+      }
+
+      return out.join("\n");
+    }
+
+    function buildResourceCheckboxes() {
+      const wrap = document.getElementById("resourceList");
+      wrap.innerHTML = "";
+      for (const mod of MODULES) {
+        const box = document.createElement("div");
+        box.className = "box";
+        box.innerHTML = `
+          <label class="chk"><input type="checkbox" id="res_${mod.id}" checked ${mod.externalOnly ? "disabled" : ""} /> <b>${mod.label || mod.id}</b></label>
+          <div class="hint mono">${mod.path}</div>
+          ${mod.link ? `<div class="hint">${mod.externalOnly ? "Download" : "Fehlt? Download"}: <a target="_blank" href="${mod.link}">${mod.link}</a></div>` : ""}
+        `;
+        wrap.appendChild(box);
+      }
+    }
+
+    function initCompareSelect() {
+      compareFileSelect.innerHTML = "";
+      for (const rel of COMPARE_FILES) {
+        const o = document.createElement("option");
+        o.value = rel;
+        o.textContent = rel;
+        compareFileSelect.appendChild(o);
+      }
+    }
+
+    async function loadCompare() {
+      if (!srcBaseHandle || !dstBaseHandle) {
+        log("ERROR: Quelle und Ziel zuerst wählen.");
+        return;
+      }
+      const rel = compareFileSelect.value;
+      const srcText = await readTextIfExists(srcBaseHandle, rel);
+      const dstText = await readTextIfExists(dstBaseHandle, rel);
+      document.getElementById("srcText").value = srcText;
+      document.getElementById("dstText").value = dstText;
+
+      let merged = srcText;
+      if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
+        merged = mergeServerCfg(srcText, dstText);
+      } else if (rel.endsWith("vMenu/config/permissions.cfg") && document.getElementById("mergeVmenuCfg").checked) {
+        merged = mergeVmenuPermissions(srcText, dstText);
+      }
+      document.getElementById("mergedText").value = merged;
+    }
+
+    async function applyPack() {
+      if (!srcBaseHandle || !dstBaseHandle) {
+        log("ERROR: Bitte zuerst Quelle und Ziel wählen.");
+        return;
+      }
+      if (document.getElementById("openCompareOnApply").checked) {
+        await loadCompare();
+      }
+
+      logEl.value = "";
+      log(`Quelle: ${srcBaseHandle.name}`);
+      log(`Ziel  : ${dstBaseHandle.name}`);
+      log("");
+
+      if (document.getElementById("mergeServerCfg").checked) {
+        const keepCfg = confirm("Möchten Sie die wichtigen Daten aus Ihrer server.cfg im Ziel übernehmen? (Ja/Nein)");
+        if (!keepCfg) {
+          document.getElementById("mergeServerCfg").checked = false;
+        }
+      }
+      if (document.getElementById("mergeVmenuCfg").checked) {
+        const keepVmenu = confirm("Möchten Sie Ihre add_principal Einträge in vMenu/config/permissions.cfg behalten? (Ja/Nein)");
+        if (!keepVmenu) {
+          document.getElementById("mergeVmenuCfg").checked = false;
+        }
+      }
+
+      for (const rel of CORE_FILES) {
+        try {
+          if (manualOverrides[rel]) {
+            await writeText(dstBaseHandle, rel, manualOverrides[rel]);
+            log(`OK  : ${rel} (manual override)`, "ok");
+            continue;
+          }
+
+          if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
+            const srcText = await readTextIfExists(srcBaseHandle, rel);
+            const dstText = await readTextIfExists(dstBaseHandle, rel);
+            const merged = mergeServerCfg(srcText, dstText);
+            await writeText(dstBaseHandle, rel, merged);
+            log(`OK  : ${rel} (merge)`, "ok");
+            continue;
+          }
+
+          if (rel.endsWith("vMenu/config/permissions.cfg") && document.getElementById("mergeVmenuCfg").checked) {
+            const srcText = await readTextIfExists(srcBaseHandle, rel);
+            const dstText = await readTextIfExists(dstBaseHandle, rel);
+            const merged = mergeVmenuPermissions(srcText, dstText);
+            await writeText(dstBaseHandle, rel, merged);
+            log(`OK  : ${rel} (merge)`, "ok");
+            continue;
+          }
+
+          await copyFileBinary(srcBaseHandle, dstBaseHandle, rel);
+          log(`OK  : ${rel}`, "ok");
+        } catch (err) {
+          log(`WARN: Datei fehlt/fehler -> ${rel} (${err.message || err})`, "warn");
+        }
+      }
+
+      for (const mod of MODULES) {
+        if (mod.externalOnly) {
+          if (mod.link) log(`INFO: Externe Ressource: ${mod.link}`, "warn");
+          continue;
+        }
+        const checked = document.getElementById(`res_${mod.id}`).checked;
+        if (!checked) continue;
+        if (mod.path === "(extern)") {
+          log(`INFO: Externe Ressource nur als Download-Link: ${mod.id}`, "warn");
+          if (mod.link) log(`LINK: ${mod.link}`, "warn");
+          continue;
+        }
+        try {
+          await copyDirByPath(srcBaseHandle, dstBaseHandle, mod.path);
+          log(`OK  : ${mod.path}/`, "ok");
+        } catch (err) {
+          log(`WARN: Ressource fehlt -> ${mod.path}`, "warn");
+          if (mod.link) {
+            log(`LINK: ${mod.link}`, "warn");
+          }
+        }
+      }
+
+      log("");
+      log("Fertig. Danach Server neu starten.", "ok");
+    }
+
+    document.getElementById("pickSrcBtn").addEventListener("click", async () => {
+      try {
+        srcBaseHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        srcLabel.value = `Quelle: ${srcBaseHandle.name}`;
+      } catch (_) {}
+    });
+
+    document.getElementById("pickDstBtn").addEventListener("click", async () => {
+      try {
+        dstBaseHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        dstLabel.value = `Ziel: ${dstBaseHandle.name}`;
+      } catch (_) {}
+    });
+
+    document.getElementById("loadCompareBtn").addEventListener("click", async () => {
+      try { await loadCompare(); } catch (err) { log(`ERROR: ${err.message || err}`, "err"); }
+    });
+
+    document.getElementById("saveOverrideBtn").addEventListener("click", () => {
+      const rel = compareFileSelect.value;
+      manualOverrides[rel] = document.getElementById("mergedText").value;
+      log(`OK  : Override gespeichert für ${rel}`, "ok");
+    });
+
+    document.getElementById("applyBtn").addEventListener("click", async () => {
+      try { await applyPack(); } catch (err) { log(`ERROR: ${err.message || err}`, "err"); }
+    });
+
+    buildResourceCheckboxes();
+    initCompareSelect();
+  </script>
+</body>
+</html>
