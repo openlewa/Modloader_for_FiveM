@@ -29,9 +29,10 @@
   <div class="card">
     <h2>mod_loader_WebApp</h2>
     <div class="hint">
-      Erzeugt für jede ausgewählte Mod eine eigene <span class="mono">modsldr.lua</span>
-      direkt im jeweiligen Mod-Ordner unter <span class="mono">example.base/resources/</span>.
-      Abhängigkeiten werden pro Mod automatisch aufgelöst und als <span class="mono">ensure ...</span> eingetragen.
+      Erzeugt ein Pack-Manifest <span class="mono">modsldr.JSON5</span> für die gewählte Ressourcen-Gruppe
+      (z.&nbsp;B. <span class="mono">resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5</span>).
+      FiveM führt diese Datei <strong>nicht</strong> aus — sie dient Tools, Doku und optionaler Section-Auswahl.
+      Runtime-Start bleibt <span class="mono">ensure [Gruppe]</span> in der <span class="mono">server.cfg</span>.
     </div>
     <div class="row" style="margin-top:10px;">
       <input id="baseLabel" readonly placeholder="Base: nicht gewählt" />
@@ -52,16 +53,16 @@
     <div class="row3" style="margin-bottom:10px;">
       <button id="selectAllBtn">Alle auswählen</button>
       <button id="selectNoneBtn">Auswahl leeren</button>
-      <button id="generateBtn">modsldr.lua Dateien erzeugen</button>
+      <button id="generateBtn">modsldr.JSON5 erzeugen</button>
     </div>
     <div id="modsList" class="mods"></div>
   </div>
 
   <div class="card">
-    <h3>Vorschau (alle erzeugten modsldr.lua)</h3>
-    <textarea id="loaderPreview" placeholder="Hier erscheinen die erzeugten modsldr.lua-Dateien"></textarea>
+    <h3>Vorschau (modsldr.JSON5 Pack-Manifest)</h3>
+    <textarea id="loaderPreview" placeholder="Hier erscheint das erzeugte modsldr.JSON5 Pack-Manifest"></textarea>
     <div class="row3" style="margin-top:10px;">
-      <button id="saveLoaderBtn">modsldr.lua Dateien in Mod-Ordnern speichern</button>
+      <button id="saveLoaderBtn">modsldr.JSON5 in Gruppen-Ordner speichern</button>
       <button id="copyLoaderBtn">In Zwischenablage kopieren</button>
       <button id="saveJsonBtn">Auswahl als modsldr.selection.json speichern</button>
     </div>
@@ -82,7 +83,8 @@
       resourceMetaCache: new Map(),
       duplicateResourceNames: new Map(),
       generatedText: "",
-      generatedLoaders: []
+      generatedLoaders: [],
+      generatedRelOutput: ""
     };
 
     const baseLabel = document.getElementById("baseLabel");
@@ -305,35 +307,56 @@
       return { ordered, missing: [...missing], builtinDeps: [...builtinDeps] };
     }
 
-    function buildPerModLoaderContent(modName, resolved) {
+    function json5Escape(str) {
+      return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    }
+
+    function buildPackManifestJson5(groupName, sections) {
       const now = new Date().toISOString();
       const lines = [];
-      lines.push("## ------------------------------------------------------------");
-      lines.push("## mod_loader_WebApp generated file");
-      lines.push(`## mod: ${modName}`);
-      lines.push(`## generated_at: ${now}`);
-      lines.push("## usage: exec resources/<group>/<mod>/modsldr.lua");
-      lines.push("## ------------------------------------------------------------");
+      lines.push("{");
+      lines.push("  // modsldr.JSON5 — Pack-Manifest (NICHT von FiveM ausgeführt)");
+      lines.push(`  // generated_at: ${now}`);
+      lines.push("  // Runtime-Start: ensure <ensureGroup> in server.cfg");
+      lines.push('  format: "modsldr.JSON5",');
+      lines.push("  version: 1,");
       lines.push("");
-
-      if (resolved.builtinDeps.length > 0) {
-        lines.push("## Built-in dependencies (manual):");
-        for (const dep of resolved.builtinDeps) lines.push(`## - ${dep}`);
-        lines.push("");
-      }
-
-      lines.push("## Ensure order (dependencies + mod):");
-      for (const name of resolved.ordered) {
-        lines.push(`ensure ${name}`);
-      }
+      lines.push("  pack: {");
+      lines.push(`    id: "${json5Escape(groupName.replace(/^\[|\]$/g, ""))}",`);
+      lines.push(`    label: "${json5Escape(groupName)}",`);
+      lines.push(`    path: "resources/${json5Escape(groupName)}",`);
+      lines.push(`    ensureGroup: "${json5Escape(groupName)}",`);
+      lines.push("  },");
       lines.push("");
+      lines.push("  externalRequires: [],");
+      lines.push("");
+      lines.push("  sections: [");
 
-      if (resolved.missing.length > 0) {
-        lines.push("## Missing dependencies (install manually):");
-        for (const dep of resolved.missing) lines.push(`## - ${dep}`);
-        lines.push("");
-      }
+      sections.forEach((section, idx) => {
+        const comma = idx < sections.length - 1 ? "," : "";
+        lines.push("    {");
+        lines.push(`      id: "${json5Escape(section.id)}",`);
+        lines.push(`      label: "${json5Escape(section.label)}",`);
+        lines.push(`      enabled: ${section.enabled ? "true" : "false"},`);
+        lines.push(`      resources: [${section.resources.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
+        lines.push(`      dependsOn: [${section.dependsOn.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
+        lines.push(`      requires: [${section.requires.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
+        if (section.notes) {
+          lines.push(`      notes: "${json5Escape(section.notes)}",`);
+        }
+        if (section.missing && section.missing.length) {
+          lines.push(`      // missing: ${section.missing.map((m) => json5Escape(m)).join(", ")}`);
+        }
+        lines.push(`    }${comma}`);
+      });
 
+      lines.push("  ],");
+      lines.push("");
+      lines.push("  recommendedEnsureOrder: [");
+      lines.push(`    "ensure ${json5Escape(groupName)}",`);
+      lines.push("  ],");
+      lines.push("}");
+      lines.push("");
       return lines.join("\n");
     }
 
@@ -344,8 +367,14 @@
         return;
       }
 
-      const generated = [];
-      const previewParts = [];
+      const groupName = groupSelect.value;
+      if (!groupName) {
+        log("ERROR: Keine Ressourcen-Gruppe gewählt.", "err");
+        return;
+      }
+
+      const sections = [];
+      const externalRequires = new Set();
 
       for (const modName of selected) {
         const modMeta = await getResourceMetaByName(modName);
@@ -355,28 +384,56 @@
         }
 
         const resolved = await resolveDependenciesForMod(modName);
-        const content = buildPerModLoaderContent(modName, resolved);
-        const relOutput = `${modMeta.relPath}/modsldr.lua`;
+        const requires = [];
+        for (const name of resolved.ordered) {
+          if (name === modName) continue;
+          if (state.resourceIndex.has(name)) {
+            // local resource dependency — listed under dependsOn-like requires if outside selection
+            if (!selected.includes(name)) requires.push(name);
+          }
+        }
+        for (const dep of resolved.missing) {
+          externalRequires.add(dep);
+          requires.push(dep);
+        }
+        for (const dep of resolved.builtinDeps) {
+          requires.push(dep);
+        }
 
-        generated.push({
-          modName,
-          relOutput,
-          content,
+        sections.push({
+          id: modName,
+          label: modName,
+          enabled: true,
+          resources: [modName],
+          dependsOn: [],
+          requires: [...new Set(requires)],
           missing: resolved.missing,
-          builtinDeps: resolved.builtinDeps
+          notes: resolved.missing.length
+            ? `Missing deps: ${resolved.missing.join(", ")}`
+            : ""
         });
-
-        previewParts.push(`-- FILE: ${relOutput}\n${content}\n`);
       }
 
-      state.generatedLoaders = generated;
-      state.generatedText = previewParts.join("\n");
-      loaderPreview.value = state.generatedText;
+      let content = buildPackManifestJson5(groupName, sections);
+      // Inject collected externalRequires if any.
+      if (externalRequires.size > 0) {
+        const list = [...externalRequires].map((r) => `"${json5Escape(r)}"`).join(", ");
+        content = content.replace(
+          "  externalRequires: [],",
+          `  externalRequires: [${list}],`
+        );
+      }
 
-      log(`OK: ${generated.length} einzelne modsldr.lua Vorschauen erzeugt.`, "ok");
-      const totalMissing = generated.reduce((sum, g) => sum + g.missing.length, 0);
+      const relOutput = `resources/${groupName}/modsldr.JSON5`;
+      state.generatedLoaders = [{ relOutput, content }];
+      state.generatedRelOutput = relOutput;
+      state.generatedText = content;
+      loaderPreview.value = content;
+
+      log(`OK: Pack-Manifest Vorschau erzeugt → ${relOutput} (${sections.length} Sections).`, "ok");
+      const totalMissing = sections.reduce((sum, g) => sum + (g.missing?.length || 0), 0);
       if (totalMissing > 0) {
-        log(`WARN: ${totalMissing} fehlende Abhängigkeiten insgesamt (siehe Vorschau).`, "warn");
+        log(`WARN: ${totalMissing} fehlende Abhängigkeiten (siehe notes/missing in Vorschau).`, "warn");
       }
     }
 
@@ -386,7 +443,13 @@
         return false;
       }
 
-      const fh = await state.baseHandle.getFileHandle(filename, { create: true });
+      // Support nested paths like resources/[group]/modsldr.JSON5
+      const parts = filename.split("/").filter(Boolean);
+      let dir = state.baseHandle;
+      for (let i = 0; i < parts.length - 1; i++) {
+        dir = await dir.getDirectoryHandle(parts[i], { create: true });
+      }
+      const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
       const w = await fh.createWritable();
       await w.write(content);
       await w.close();
@@ -477,7 +540,7 @@
         if (!state.generatedText) await generateLoader();
         if (!state.generatedText) return;
         await navigator.clipboard.writeText(state.generatedText);
-        log("OK: modsldr.lua in Zwischenablage kopiert.", "ok");
+        log("OK: modsldr.JSON5 in Zwischenablage kopiert.", "ok");
       } catch (err) {
         log(`ERROR: Kopieren fehlgeschlagen: ${err.message || err}`, "err");
       }
