@@ -6,92 +6,201 @@
   <title>mod_loader_WebApp</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 20px; background: #0f1115; color: #e7edf9; }
-    .card { max-width: 1260px; background: #171c25; border: 1px solid #2b3445; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-    h2, h3 { margin: 0 0 12px; }
+    .card { max-width: 1280px; background: #171c25; border: 1px solid #2b3445; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    h2, h3, h4 { margin: 0 0 10px; }
+    h4 { font-size: 13px; color: #9eb6de; font-weight: 700; letter-spacing: 0.02em; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
     .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .mod-item { border: 1px solid #334059; border-radius: 8px; padding: 8px; background: #0d1320; }
+    .box, .mod-item { border: 1px solid #334059; border-radius: 8px; padding: 10px; background: #0d1320; }
     .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
     .hint { color: #98a9c7; font-size: 12px; margin-top: 6px; line-height: 1.45; }
-    .ok { color: #6ce7a7; }
-    .warn { color: #ffd38d; }
-    .err { color: #ff8f8f; }
+    .ok { color: #6ce7a7; } .warn { color: #ffd38d; } .err { color: #ff8f8f; }
     button, input, select, textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #34435d; background: #0d1320; color: #e9edf5; padding: 9px 10px; }
     button { cursor: pointer; border: none; background: #1b4cff; font-weight: 700; }
+    button.secondary { background: #2a3548; }
     button:hover { filter: brightness(1.08); }
-    textarea { min-height: 220px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
-    .checkbox { display: flex; gap: 8px; align-items: flex-start; }
-    .checkbox input { width: auto; margin-top: 2px; }
+    textarea { min-height: 240px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    #log { min-height: 160px; }
+    .chk { display: flex; gap: 8px; align-items: flex-start; }
+    .chk input { width: auto; margin-top: 2px; }
+    a { color: #84b9ff; }
+    .panel-head { margin-bottom: 6px; padding: 6px 8px; border-radius: 6px; background: #121826; border: 1px solid #2c3850; }
   </style>
 </head>
 <body>
   <div class="card">
     <h2>mod_loader_WebApp</h2>
     <div class="hint">
-      Erzeugt ein Pack-Manifest <span class="mono">modsldr.JSON5</span> für die gewählte Ressourcen-Gruppe
-      (z.&nbsp;B. <span class="mono">resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5</span>).
-      FiveM führt diese Datei <strong>nicht</strong> aus — sie dient Tools, Doku und optionaler Section-Auswahl.
-      Runtime-Start bleibt <span class="mono">ensure [Gruppe]</span> in der <span class="mono">server.cfg</span>.
+      Ersetzt schrittweise <span class="mono">pvp_pack_webapp</span>.
+      Basisordner = <span class="mono">txData/&lt;Example.base&gt;</span> (z.&nbsp;B. <span class="mono">txData/Qbox.base</span>), nicht nur <span class="mono">txData</span>.
+      Packs mit <span class="mono">modsldr.JSON5</span> steuern die Ressourcen-Auswahl. FiveM führt das Manifest nicht aus —
+      Runtime bleibt <span class="mono">ensure [Gruppe]</span>.
     </div>
     <div class="row" style="margin-top:10px;">
-      <input id="baseLabel" readonly placeholder="Base: nicht gewählt" />
-      <input id="resourcesLabel" readonly placeholder="resources/: nicht gefunden" />
+      <input id="srcLabel" readonly placeholder="Quelle (Pack-Repo Base): nicht gewählt — z.B. txData/Qbox.base" />
+      <input id="dstLabel" readonly placeholder="Ziel (Server Base): nicht gewählt — z.B. txData/Qbox.base" />
     </div>
     <div class="row3" style="margin-top:10px;">
-      <button id="pickBaseBtn">Example.base wählen</button>
-      <select id="groupSelect"></select>
-      <button id="scanGroupBtn">[example]/Gruppe scannen</button>
-    </div>
-    <div class="hint">
-      Tipp: Wähle den Ordner <span class="mono">txData/&lt;example.base&gt;</span>, nicht den übergeordneten <span class="mono">txData</span>-Ordner.
+      <button id="pickSrcBtn">Quelle wählen (Pack / Repo)</button>
+      <button id="pickDstBtn">Ziel wählen (Server)</button>
+      <button id="applyBtn">Ausgewählte Änderungen anwenden</button>
     </div>
   </div>
 
   <div class="card">
-    <h3>Gefundene Mods (mit .lua-Dateien)</h3>
+    <h3>1. Pack-Auswahl</h3>
+    <div class="row3">
+      <select id="packSelect"></select>
+      <button id="loadPackBtn" class="secondary">Pack / modsldr.JSON5 laden</button>
+      <button id="reloadPackBtn" class="secondary">Neu laden</button>
+    </div>
+    <div class="hint" id="packHint">Noch kein Pack geladen.</div>
+  </div>
+
+  <div class="card">
+    <h3>2. Ressourcen-Auswahl</h3>
     <div class="row3" style="margin-bottom:10px;">
-      <button id="selectAllBtn">Alle auswählen</button>
-      <button id="selectNoneBtn">Auswahl leeren</button>
-      <button id="generateBtn">modsldr.JSON5 erzeugen</button>
+      <button id="selectAllBtn" class="secondary">Alle auswählen</button>
+      <button id="selectNoneBtn" class="secondary">Auswahl leeren</button>
+      <button id="selectEnabledBtn" class="secondary">Nur enabled aus Manifest</button>
     </div>
-    <div id="modsList" class="mods"></div>
+    <div id="resourceList" class="mods"></div>
   </div>
 
   <div class="card">
-    <h3>Vorschau (modsldr.JSON5 Pack-Manifest)</h3>
-    <textarea id="loaderPreview" placeholder="Hier erscheint das erzeugte modsldr.JSON5 Pack-Manifest"></textarea>
+    <h3>3. Config-Übernahme</h3>
+    <div class="row3">
+      <label class="chk"><input id="mergeServerCfg" type="checkbox" checked /> server.cfg: wichtige Ziel-Werte behalten</label>
+      <label class="chk"><input id="mergeVmenuCfg" type="checkbox" checked /> vMenu: add_principal aus Ziel behalten</label>
+      <label class="chk"><input id="openCompareOnApply" type="checkbox" /> Vor Apply Compare laden</label>
+    </div>
     <div class="row3" style="margin-top:10px;">
-      <button id="saveLoaderBtn">modsldr.JSON5 in Gruppen-Ordner speichern</button>
-      <button id="copyLoaderBtn">In Zwischenablage kopieren</button>
-      <button id="saveJsonBtn">Auswahl als modsldr.selection.json speichern</button>
+      <select id="compareFileSelect"></select>
+      <button id="loadCompareBtn" class="secondary">Compare laden</button>
+      <button id="saveOverrideBtn" class="secondary">Merge als Override speichern</button>
+    </div>
+    <div class="split" style="margin-top:12px;">
+      <div>
+        <div class="panel-head"><h4>aus Pack (ex Quelle)</h4></div>
+        <textarea id="srcText" placeholder="Inhalt aus der Pack-/Repo-Quelle"></textarea>
+      </div>
+      <div>
+        <div class="panel-head"><h4>Aktuell auf dem Server (ex Ziel)</h4></div>
+        <textarea id="dstText" placeholder="Aktueller Stand auf dem Ziel-Server"></textarea>
+      </div>
+      <div>
+        <div class="panel-head"><h4>Ausgabe zum Server (ex Merge)</h4></div>
+        <textarea id="mergedText" placeholder="Ergebnis, das geschrieben wird (editierbar)"></textarea>
+      </div>
     </div>
   </div>
 
   <div class="card">
-    <h3>Log</h3>
-    <textarea id="log" readonly></textarea>
+    <h3>4. modsldr.JSON5 (optional erzeugen)</h3>
+    <div class="hint">Für Pack-Autoren: Manifest aus aktueller Gruppen-Auswahl neu generieren und in der Quelle speichern.</div>
+    <div class="row3" style="margin-top:10px;">
+      <button id="generateManifestBtn" class="secondary">Manifest-Vorschau aus Auswahl</button>
+      <button id="saveManifestBtn" class="secondary">modsldr.JSON5 in Pack speichern</button>
+      <button id="copyManifestBtn" class="secondary">Manifest kopieren</button>
+    </div>
+    <textarea id="manifestPreview" style="margin-top:10px; min-height:160px;" placeholder="modsldr.JSON5 Vorschau"></textarea>
+  </div>
+
+  <div class="card">
+    <h3>LOG</h3>
+    <textarea id="log" readonly placeholder="Aktionen und Warnungen erscheinen hier…"></textarea>
   </div>
 
   <script>
-    const state = {
-      baseHandle: null,
-      resourcesHandle: null,
-      groups: new Map(),
-      groupMods: [],
-      resourceIndex: new Map(),
-      resourceMetaCache: new Map(),
-      duplicateResourceNames: new Map(),
-      generatedText: "",
-      generatedLoaders: [],
-      generatedRelOutput: ""
+    // Fallback, falls kein modsldr.JSON5 geladen werden kann.
+    const FALLBACK_PACK = {
+      format: "modsldr.JSON5",
+      version: 1,
+      pack: {
+        id: "Qbox-Fast-Paced-PvP-Gameplay",
+        label: "Qbox Fast-Paced PvP",
+        path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]",
+        ensureGroup: "[Qbox-Fast-Paced-PvP-Gameplay]"
+      },
+      sections: [
+        { id: "lemon-revive", label: "lemon-revive (Lizenz)", enabled: true, resources: ["lemon-revive"], link: "https://github.com/808LEMON/lemon-revive-main/tree/main/lemon-revive-main" },
+        { id: "zones", label: "Zonen", enabled: true, resources: ["pvp-zones"] },
+        { id: "spawn-protection", label: "Spawn-Schutz", enabled: true, resources: ["pvp-spawn-protection"] },
+        { id: "combat-hotzones", label: "Hotzones", enabled: true, resources: ["pvp-combat-hotzones"] },
+        { id: "killfeed", label: "Killfeed", enabled: true, resources: ["pvp-killfeed-stats"] },
+        { id: "weapon-balance", label: "Waffen-Balance", enabled: true, resources: ["pvp-weapon-balance"] },
+        { id: "risk-reward", label: "Risk/Reward", enabled: true, resources: ["pvp-risk-reward"] },
+        { id: "deathdrop", label: "Deathdrop", enabled: true, resources: ["pvp-deathdrop"] },
+        { id: "shop-staff", label: "Shop-Staff", enabled: true, resources: ["pvp-shop-staff"] },
+        { id: "dual-weaponwheel", label: "Dual-Waffenrad", enabled: true, resources: ["pvp-dual-weaponwheel"] },
+        { id: "freedomstrike-crypto", label: "Freedom Strike Crypto", enabled: true, resources: ["pvp-freedomstrike-crypto"] },
+        { id: "police-vehicle-theft", label: "Polizei-Waffenklau", enabled: true, resources: ["pvp-police-vehicle-theft"] },
+        { id: "npc-retaliation", label: "NPC-Gegenwehr", enabled: true, resources: ["pvp-npc-retaliation"] },
+        { id: "wanted-plus", label: "Fahndung+", enabled: true, resources: ["pvp-wanted-plus"] },
+        { id: "smokegrenades", label: "Rauchgranaten", enabled: true, resources: ["pvp-smokegrenades"] },
+        { id: "player-detection", label: "Player Detection", enabled: true, resources: ["player_detection"] }
+      ]
     };
 
-    const baseLabel = document.getElementById("baseLabel");
-    const resourcesLabel = document.getElementById("resourcesLabel");
-    const groupSelect = document.getElementById("groupSelect");
-    const modsList = document.getElementById("modsList");
-    const loaderPreview = document.getElementById("loaderPreview");
+    const CORE_FILES = [
+      "server.cfg",
+      "ox.cfg",
+      "resources/[qbx]/qbx_core/config/server.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_hudcomponents/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_disableservices/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_ignore/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_entitiesblacklist/config.lua",
+      "resources/[qbx]/qbx_density/client/main.lua",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "resources/[gamemods]/vMenu/config/addons.json",
+      "resources/[ox]/ox_inventory/data/shops.lua",
+      "resources/[npwd]/npwd/dist/html/index.html",
+      "resources/[npwd]/npwd/dist/html/assets/phone-scale-override.css",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/README.md",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
+    ];
+
+    const COMPARE_FILES = [
+      "server.cfg",
+      "ox.cfg",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "resources/[gamemods]/vMenu/config/addons.json",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/player_detection/config/settings.json",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
+    ];
+
+    const KNOWN_PACKS = [
+      {
+        id: "qbox-pvp",
+        label: "Qbox Fast-Paced PvP",
+        manifestPath: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5",
+        packRoot: "resources/[Qbox-Fast-Paced-PvP-Gameplay]"
+      }
+    ];
+
+    const EXTERNAL_HINTS = [
+      { id: "freedom-strike-download", label: "Freedom-Strike-Minigame (Download)", externalOnly: true, link: "https://github.com/openlewa/Freedom-Strike-Minigame" },
+      { id: "cuchi-computer-download", label: "cuchi_computer (Download)", externalOnly: true, link: "https://github.com/Cu-chi/cuchi_computer" }
+    ];
+
+    const state = {
+      srcBase: null,
+      dstBase: null,
+      pack: null,
+      packMeta: null,
+      modules: [],
+      manifestPreview: "",
+      manualOverrides: {}
+    };
+
+    const srcLabel = document.getElementById("srcLabel");
+    const dstLabel = document.getElementById("dstLabel");
+    const packSelect = document.getElementById("packSelect");
+    const packHint = document.getElementById("packHint");
+    const resourceList = document.getElementById("resourceList");
+    const compareFileSelect = document.getElementById("compareFileSelect");
     const logEl = document.getElementById("log");
 
     function log(msg, cls = "") {
@@ -100,465 +209,498 @@
       if (cls) console.log(`[${cls}] ${msg}`);
     }
 
-    async function readFileTextIfExists(dirHandle, filename) {
+    function splitPath(relPath) {
+      return String(relPath).split("/").filter(Boolean);
+    }
+
+    async function getDirHandle(baseHandle, relDir, create = false) {
+      let cur = baseHandle;
+      for (const part of splitPath(relDir)) {
+        cur = await cur.getDirectoryHandle(part, { create });
+      }
+      return cur;
+    }
+
+    async function getParentDirAndName(baseHandle, relPath, create = false) {
+      const parts = splitPath(relPath);
+      const name = parts.pop();
+      const parentRel = parts.join("/");
+      const parent = parentRel ? await getDirHandle(baseHandle, parentRel, create) : baseHandle;
+      return { parent, name };
+    }
+
+    async function readTextIfExists(baseHandle, relPath) {
       try {
-        const fh = await dirHandle.getFileHandle(filename);
+        const { parent, name } = await getParentDirAndName(baseHandle, relPath, false);
+        const fh = await parent.getFileHandle(name);
         return await (await fh.getFile()).text();
       } catch (_) {
         return "";
       }
     }
 
-    async function collectLuaFiles(dirHandle, prefix = "") {
-      const out = [];
-      for await (const [name, handle] of dirHandle.entries()) {
+    async function writeText(baseHandle, relPath, content) {
+      const { parent, name } = await getParentDirAndName(baseHandle, relPath, true);
+      const fh = await parent.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(content);
+      await w.close();
+    }
+
+    async function copyFileBinary(srcBase, dstBase, relPath) {
+      const { parent: sp, name: sn } = await getParentDirAndName(srcBase, relPath, false);
+      const sf = await sp.getFileHandle(sn);
+      const file = await sf.getFile();
+      const { parent: dp, name: dn } = await getParentDirAndName(dstBase, relPath, true);
+      const df = await dp.getFileHandle(dn, { create: true });
+      const w = await df.createWritable();
+      await w.write(await file.arrayBuffer());
+      await w.close();
+    }
+
+    async function copyDirRecursive(srcDir, dstDir) {
+      for await (const [name, handle] of srcDir.entries()) {
         if (handle.kind === "file") {
-          if (name.toLowerCase().endsWith(".lua")) {
-            out.push(prefix ? `${prefix}/${name}` : name);
-          }
+          const file = await handle.getFile();
+          const out = await dstDir.getFileHandle(name, { create: true });
+          const w = await out.createWritable();
+          await w.write(await file.arrayBuffer());
+          await w.close();
         } else {
-          const nested = await collectLuaFiles(handle, prefix ? `${prefix}/${name}` : name);
-          for (const n of nested) out.push(n);
+          const next = await dstDir.getDirectoryHandle(name, { create: true });
+          await copyDirRecursive(handle, next);
         }
       }
-      return out;
     }
 
-    function parseDependencies(text) {
-      const deps = new Set();
-      if (!text) return deps;
-
-      const singleRegex = /^\s*dependency\s+['"]([^'"]+)['"]/gmi;
-      let m;
-      while ((m = singleRegex.exec(text)) !== null) {
-        deps.add(m[1].trim());
-      }
-
-      const tableRegex = /dependencies\s*\{([\s\S]*?)\}/gmi;
-      let t;
-      while ((t = tableRegex.exec(text)) !== null) {
-        const inner = t[1];
-        const strRegex = /['"]([^'"]+)['"]/g;
-        let s;
-        while ((s = strRegex.exec(inner)) !== null) {
-          deps.add(s[1].trim());
-        }
-      }
-
-      return deps;
+    async function copyDirByPath(srcBase, dstBase, relPath) {
+      const srcDir = await getDirHandle(srcBase, relPath, false);
+      const { parent, name } = await getParentDirAndName(dstBase, relPath, true);
+      try { await parent.removeEntry(name, { recursive: true }); } catch (_) {}
+      const dstDir = await parent.getDirectoryHandle(name, { create: true });
+      await copyDirRecursive(srcDir, dstDir);
     }
 
-    async function analyzeResource(resourceName, relPath, resourceHandle) {
-      const manifest = (await readFileTextIfExists(resourceHandle, "fxmanifest.lua"))
-        || (await readFileTextIfExists(resourceHandle, "__resource.lua"));
-      const luaFiles = await collectLuaFiles(resourceHandle);
-      const dependencies = [...parseDependencies(manifest)];
-
-      return {
-        name: resourceName,
-        relPath,
-        luaFiles,
-        dependencies
-      };
+    /** Minimal JSON5 → JSON for manifests (comments + trailing commas). */
+    function parseJson5(text) {
+      let s = String(text);
+      s = s.replace(/\/\*[\s\S]*?\*\//g, "");
+      s = s.replace(/(^|[^:])\/\/.*$/gm, "$1");
+      s = s.replace(/,\s*([}\]])/g, "$1");
+      s = s.replace(/([{\[,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":');
+      return JSON.parse(s);
     }
 
-    async function buildResourceIndex() {
-      state.resourceIndex.clear();
-      state.duplicateResourceNames.clear();
-      state.resourceMetaCache.clear();
-
-      for (const [groupName, groupHandle] of state.groups.entries()) {
-        for await (const [entryName, entryHandle] of groupHandle.entries()) {
-          if (entryHandle.kind !== "directory") continue;
-          const relPath = `resources/${groupName}/${entryName}`;
-
-          if (state.resourceIndex.has(entryName)) {
-            const arr = state.duplicateResourceNames.get(entryName) || [];
-            arr.push(relPath);
-            state.duplicateResourceNames.set(entryName, arr);
-            continue;
+    function mergeServerCfg(sourceText, targetText) {
+      const preservePatterns = [
+        /^endpoint_add_tcp\b/i, /^endpoint_add_udp\b/i, /^sv_maxclients\b/i,
+        /^set steam_webApiKey\b/i, /^sets tags\b/i, /^sv_licenseKey\b/i,
+        /^sv_hostname\b/i, /^sets sv_projectName\b/i, /^sets sv_projectDesc\b/i,
+        /^sets locale\b/i, /^load_server_icon\b/i, /^set sv_enforceGameBuild\b/i,
+        /^set mysql_connection_string\b/i,
+        /^add_ace group\.admin command allow\b/i,
+        /^add_principal identifier\.fivem:[^\s]+\s+group\.admin\b/i,
+        /^add_principal identifier\.steam:[^\s]+\s+group\.admin\b/i
+      ];
+      const srcLines = sourceText.split(/\r?\n/);
+      const dstLines = targetText.split(/\r?\n/);
+      for (let i = 0; i < srcLines.length; i++) {
+        for (const pattern of preservePatterns) {
+          if (pattern.test(srcLines[i])) {
+            const replacement = dstLines.find((line) => pattern.test(line));
+            if (replacement) srcLines[i] = replacement;
+            break;
           }
+        }
+      }
+      return srcLines.join("\n");
+    }
 
-          state.resourceIndex.set(entryName, {
-            name: entryName,
-            groupName,
-            relPath,
-            handle: entryHandle
+    function mergeVmenuPermissions(sourceText, targetText) {
+      const srcLines = sourceText.split(/\r?\n/);
+      const dstLines = targetText.split(/\r?\n/);
+      const principalRegex = /^\s*add_principal\s+identifier\.[^\s]+\s+group\.[^\s]+/i;
+      const targetPrincipals = dstLines.filter((l) => principalRegex.test(l.trim()));
+      if (targetPrincipals.length === 0) return sourceText;
+
+      const cleaned = srcLines.filter((l) => !principalRegex.test(l.trim()));
+      let insertedAdmin = false;
+      let insertedMod = false;
+      const out = [];
+      const dedupe = (arr) => {
+        const seen = new Set();
+        return arr.filter((line) => {
+          const key = line.trim().toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      };
+      const targetAdmin = dedupe(targetPrincipals.filter((x) => /group\.admin\b/i.test(x)));
+      const targetMod = dedupe(targetPrincipals.filter((x) => /group\.moderator\b/i.test(x)));
+      const restUnique = dedupe(targetPrincipals.filter((x) => !/group\.(admin|moderator)\b/i.test(x)));
+
+      for (const line of cleaned) {
+        out.push(line);
+        if (!insertedAdmin && line.trim().toLowerCase().startsWith("# admin group players")) {
+          for (const p of targetAdmin) out.push(p);
+          insertedAdmin = true;
+        }
+        if (!insertedMod && line.trim().toLowerCase().startsWith("# moderator group players")) {
+          for (const p of targetMod) out.push(p);
+          insertedMod = true;
+        }
+      }
+      if (!insertedAdmin && targetAdmin.length) {
+        out.push("", "# übernommen aus Server-Ziel (admin principals)", ...targetAdmin);
+      }
+      if (!insertedMod && targetMod.length) {
+        out.push("", "# übernommen aus Server-Ziel (moderator principals)", ...targetMod);
+      }
+      if (restUnique.length) {
+        out.push("", "# übernommen aus Server-Ziel (weitere principals)", ...restUnique);
+      }
+      return out.join("\n");
+    }
+
+    function initPackSelect() {
+      packSelect.innerHTML = "";
+      for (const pack of KNOWN_PACKS) {
+        const o = document.createElement("option");
+        o.value = pack.id;
+        o.textContent = `${pack.label} (${pack.manifestPath})`;
+        packSelect.appendChild(o);
+      }
+    }
+
+    function initCompareSelect() {
+      compareFileSelect.innerHTML = "";
+      for (const rel of COMPARE_FILES) {
+        const o = document.createElement("option");
+        o.value = rel;
+        o.textContent = rel;
+        compareFileSelect.appendChild(o);
+      }
+    }
+
+    function resourcePath(packRoot, resourceName) {
+      return `${packRoot}/${resourceName}`;
+    }
+
+    function buildModulesFromPack(pack, packMeta) {
+      const packRoot = pack.pack?.path || packMeta.packRoot;
+      const modules = [];
+      for (const section of pack.sections || []) {
+        const resources = section.resources || [section.id];
+        for (const res of resources) {
+          modules.push({
+            id: section.id + "::" + res,
+            sectionId: section.id,
+            resource: res,
+            label: section.label || res,
+            enabled: section.enabled !== false,
+            path: resourcePath(packRoot, res),
+            notes: section.notes || "",
+            link: section.link || "",
+            requires: section.requires || [],
+            dependsOn: section.dependsOn || []
           });
         }
       }
-    }
-
-    async function getResourceMetaByName(resourceName) {
-      if (state.resourceMetaCache.has(resourceName)) {
-        return state.resourceMetaCache.get(resourceName);
+      for (const ext of EXTERNAL_HINTS) {
+        modules.push({ ...ext, path: "(extern)", enabled: false, sectionId: ext.id, resource: ext.id });
       }
-
-      const entry = state.resourceIndex.get(resourceName);
-      if (!entry) return null;
-
-      const meta = await analyzeResource(resourceName, entry.relPath, entry.handle);
-      state.resourceMetaCache.set(resourceName, meta);
-      return meta;
+      return modules;
     }
 
-    function renderMods(mods) {
-      modsList.innerHTML = "";
-      for (const mod of mods) {
-        const div = document.createElement("div");
-        div.className = "mod-item";
-        const deps = mod.dependencies.length ? mod.dependencies.join(", ") : "-";
-        const sampleLua = mod.luaFiles.slice(0, 3).join(", ");
-
-        div.innerHTML = `
-          <label class="checkbox">
-            <input type="checkbox" id="mod_${mod.name}" />
-            <div>
-              <b>${mod.name}</b> <span class="hint mono">(${mod.relPath})</span>
-              <div class="hint">Lua-Dateien: ${mod.luaFiles.length}</div>
-              <div class="hint">Dependencies: <span class="mono">${deps}</span></div>
-              <div class="hint">Beispiele: <span class="mono">${sampleLua || "-"}</span></div>
-            </div>
+    function renderResources() {
+      resourceList.innerHTML = "";
+      for (const mod of state.modules) {
+        const box = document.createElement("div");
+        box.className = "mod-item";
+        const checked = mod.externalOnly ? false : mod.enabled;
+        box.innerHTML = `
+          <label class="chk">
+            <input type="checkbox" id="res_${CSS.escape ? mod.id.replace(/[^a-zA-Z0-9_-]/g, '_') : mod.id}" data-mod-id="${mod.id}" ${checked ? "checked" : ""} ${mod.externalOnly ? "disabled" : ""} />
+            <span><b>${mod.label}</b> <span class="mono">(${mod.resource || mod.id})</span></span>
           </label>
+          <div class="hint mono">${mod.path}</div>
+          ${mod.requires?.length ? `<div class="hint">requires: ${mod.requires.join(", ")}</div>` : ""}
+          ${mod.notes ? `<div class="hint">${mod.notes}</div>` : ""}
+          ${mod.link ? `<div class="hint">${mod.externalOnly ? "Download" : "Fehlt? Download"}: <a target="_blank" href="${mod.link}">${mod.link}</a></div>` : ""}
         `;
-        modsList.appendChild(div);
+        // stable id without CSS.escape dependency issues
+        const input = box.querySelector("input");
+        input.id = `res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+        resourceList.appendChild(box);
       }
     }
 
-    async function scanSelectedGroup() {
-      if (!state.resourcesHandle) {
-        log("ERROR: Erst Example.base wählen.", "err");
+    function getSelectedModules() {
+      return state.modules.filter((mod) => {
+        if (mod.externalOnly) return false;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        return el && el.checked;
+      });
+    }
+
+    async function loadSelectedPack() {
+      if (!state.srcBase) {
+        log("ERROR: Zuerst Quelle (Pack-Repo Base, z.B. txData/Qbox.base) wählen.", "err");
         return;
       }
+      const meta = KNOWN_PACKS.find((p) => p.id === packSelect.value) || KNOWN_PACKS[0];
+      state.packMeta = meta;
+      const raw = await readTextIfExists(state.srcBase, meta.manifestPath);
+      if (!raw) {
+        log(`WARN: ${meta.manifestPath} nicht gefunden — Fallback-Pack wird genutzt.`, "warn");
+        state.pack = structuredClone(FALLBACK_PACK);
+      } else {
+        try {
+          state.pack = parseJson5(raw);
+          log(`OK: Pack geladen aus ${meta.manifestPath}`, "ok");
+        } catch (err) {
+          log(`ERROR: modsldr.JSON5 Parse-Fehler: ${err.message || err}`, "err");
+          state.pack = structuredClone(FALLBACK_PACK);
+        }
+      }
+      state.modules = buildModulesFromPack(state.pack, meta);
+      renderResources();
+      const label = state.pack.pack?.label || meta.label;
+      const ensureGroup = state.pack.pack?.ensureGroup || "";
+      packHint.innerHTML = `Aktiv: <b>${label}</b> · Manifest: <span class="mono">${meta.manifestPath}</span>` +
+        (ensureGroup ? ` · Runtime: <span class="mono">ensure ${ensureGroup}</span>` : "");
+    }
 
-      const groupName = groupSelect.value;
-      const groupHandle = state.groups.get(groupName);
-      if (!groupHandle) {
-        log(`ERROR: Gruppe ${groupName} nicht gefunden.`, "err");
+    async function loadCompare() {
+      if (!state.srcBase || !state.dstBase) {
+        log("ERROR: Quelle und Ziel zuerst wählen.", "err");
         return;
       }
+      const rel = compareFileSelect.value;
+      const srcText = await readTextIfExists(state.srcBase, rel);
+      const dstText = await readTextIfExists(state.dstBase, rel);
+      document.getElementById("srcText").value = srcText;
+      document.getElementById("dstText").value = dstText;
 
-      log(`Scanne ${groupName} auf Mods mit .lua ...`);
-      const mods = [];
-
-      for await (const [name, handle] of groupHandle.entries()) {
-        if (handle.kind !== "directory") continue;
-        const relPath = `resources/${groupName}/${name}`;
-        const meta = await analyzeResource(name, relPath, handle);
-        if (meta.luaFiles.length > 0) {
-          mods.push(meta);
-          state.resourceMetaCache.set(name, meta);
-        }
+      let merged = srcText;
+      if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
+        merged = mergeServerCfg(srcText, dstText);
+      } else if (rel.endsWith("vMenu/config/permissions.cfg") && document.getElementById("mergeVmenuCfg").checked) {
+        merged = mergeVmenuPermissions(srcText, dstText);
       }
-
-      mods.sort((a, b) => a.name.localeCompare(b.name));
-      state.groupMods = mods;
-      renderMods(mods);
-      log(`OK: ${mods.length} Mods mit Lua in ${groupName} gefunden.`, "ok");
+      if (state.manualOverrides[rel]) merged = state.manualOverrides[rel];
+      document.getElementById("mergedText").value = merged;
+      log(`OK: Compare geladen → ${rel}`, "ok");
     }
 
-    function getSelectedMods() {
-      const selected = [];
-      for (const mod of state.groupMods) {
-        const chk = document.getElementById(`mod_${mod.name}`);
-        if (chk && chk.checked) selected.push(mod.name);
+    async function applyPack() {
+      if (!state.srcBase || !state.dstBase) {
+        log("ERROR: Bitte zuerst Quelle und Ziel wählen (jeweils txData/Qbox.base o.ä.).", "err");
+        return;
       }
-      return selected;
-    }
-
-    async function resolveDependenciesForMod(modName) {
-      const ordered = [];
-      const visiting = new Set();
-      const done = new Set();
-      const missing = new Set();
-      const builtinDeps = new Set();
-
-      async function visit(name) {
-        if (done.has(name)) return;
-        if (visiting.has(name)) return;
-        visiting.add(name);
-
-        const meta = await getResourceMetaByName(name);
-        if (!meta) {
-          missing.add(name);
-          visiting.delete(name);
-          return;
-        }
-
-        for (const dep of meta.dependencies) {
-          if (!dep) continue;
-          if (dep.startsWith("/")) {
-            builtinDeps.add(dep);
-            continue;
-          }
-          if (!state.resourceIndex.has(dep)) {
-            missing.add(dep);
-            continue;
-          }
-          await visit(dep);
-        }
-
-        visiting.delete(name);
-        done.add(name);
-        ordered.push(name);
+      if (!state.pack) await loadSelectedPack();
+      if (document.getElementById("openCompareOnApply").checked) {
+        await loadCompare();
       }
 
-      await visit(modName);
-      return { ordered, missing: [...missing], builtinDeps: [...builtinDeps] };
+      logEl.value = "";
+      log(`Quelle (Pack): ${state.srcBase.name}`);
+      log(`Ziel (Server): ${state.dstBase.name}`);
+      log(`Pack: ${state.pack?.pack?.label || state.packMeta?.label || "?"}`);
+      log("");
+
+      if (document.getElementById("mergeServerCfg").checked) {
+        if (!confirm("Wichtige Werte aus der Server-server.cfg (Ziel) in die Ausgabe übernehmen?")) {
+          document.getElementById("mergeServerCfg").checked = false;
+        }
+      }
+      if (document.getElementById("mergeVmenuCfg").checked) {
+        if (!confirm("add_principal Einträge aus dem Server-Ziel in vMenu permissions behalten?")) {
+          document.getElementById("mergeVmenuCfg").checked = false;
+        }
+      }
+
+      for (const rel of CORE_FILES) {
+        try {
+          if (state.manualOverrides[rel]) {
+            await writeText(state.dstBase, rel, state.manualOverrides[rel]);
+            log(`OK  : ${rel} (Override → Ausgabe zum Server)`, "ok");
+            continue;
+          }
+          if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
+            const srcText = await readTextIfExists(state.srcBase, rel);
+            const dstText = await readTextIfExists(state.dstBase, rel);
+            await writeText(state.dstBase, rel, mergeServerCfg(srcText, dstText));
+            log(`OK  : ${rel} (Merge Pack+Server)`, "ok");
+            continue;
+          }
+          if (rel.endsWith("vMenu/config/permissions.cfg") && document.getElementById("mergeVmenuCfg").checked) {
+            const srcText = await readTextIfExists(state.srcBase, rel);
+            const dstText = await readTextIfExists(state.dstBase, rel);
+            await writeText(state.dstBase, rel, mergeVmenuPermissions(srcText, dstText));
+            log(`OK  : ${rel} (Merge Pack+Server)`, "ok");
+            continue;
+          }
+          await copyFileBinary(state.srcBase, state.dstBase, rel);
+          log(`OK  : ${rel}`, "ok");
+        } catch (err) {
+          log(`WARN: ${rel} (${err.message || err})`, "warn");
+        }
+      }
+
+      const selected = getSelectedModules();
+      for (const mod of selected) {
+        try {
+          await copyDirByPath(state.srcBase, state.dstBase, mod.path);
+          log(`OK  : ${mod.path}/`, "ok");
+        } catch (err) {
+          log(`WARN: Ressource fehlt → ${mod.path}`, "warn");
+          if (mod.link) log(`LINK: ${mod.link}`, "warn");
+        }
+      }
+
+      for (const mod of state.modules.filter((m) => m.externalOnly)) {
+        if (mod.link) log(`INFO: Extern: ${mod.label} → ${mod.link}`, "warn");
+      }
+
+      log("");
+      log("Fertig. Danach Server neu starten.", "ok");
     }
 
     function json5Escape(str) {
       return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     }
 
-    function buildPackManifestJson5(groupName, sections) {
-      const now = new Date().toISOString();
+    function buildManifestFromSelection() {
+      const selected = getSelectedModules();
+      const packRoot = state.pack?.pack?.path || state.packMeta?.packRoot || "resources/[Qbox-Fast-Paced-PvP-Gameplay]";
+      const groupName = packRoot.split("/").pop();
+      const packId = (state.pack?.pack?.id) || groupName.replace(/^\[|\]$/g, "");
       const lines = [];
       lines.push("{");
       lines.push("  // modsldr.JSON5 — Pack-Manifest (NICHT von FiveM ausgeführt)");
-      lines.push(`  // generated_at: ${now}`);
-      lines.push("  // Runtime-Start: ensure <ensureGroup> in server.cfg");
+      lines.push(`  // generated_at: ${new Date().toISOString()}`);
       lines.push('  format: "modsldr.JSON5",');
       lines.push("  version: 1,");
-      lines.push("");
       lines.push("  pack: {");
-      lines.push(`    id: "${json5Escape(groupName.replace(/^\[|\]$/g, ""))}",`);
-      lines.push(`    label: "${json5Escape(groupName)}",`);
-      lines.push(`    path: "resources/${json5Escape(groupName)}",`);
-      lines.push(`    ensureGroup: "${json5Escape(groupName)}",`);
+      lines.push(`    id: "${json5Escape(packId)}",`);
+      lines.push(`    label: "${json5Escape(state.pack?.pack?.label || groupName)}",`);
+      lines.push(`    path: "${json5Escape(packRoot)}",`);
+      lines.push(`    ensureGroup: "${json5Escape(state.pack?.pack?.ensureGroup || groupName)}",`);
       lines.push("  },");
-      lines.push("");
       lines.push("  externalRequires: [],");
-      lines.push("");
       lines.push("  sections: [");
-
-      sections.forEach((section, idx) => {
-        const comma = idx < sections.length - 1 ? "," : "";
+      selected.forEach((mod, idx) => {
+        const comma = idx < selected.length - 1 ? "," : "";
         lines.push("    {");
-        lines.push(`      id: "${json5Escape(section.id)}",`);
-        lines.push(`      label: "${json5Escape(section.label)}",`);
-        lines.push(`      enabled: ${section.enabled ? "true" : "false"},`);
-        lines.push(`      resources: [${section.resources.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
-        lines.push(`      dependsOn: [${section.dependsOn.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
-        lines.push(`      requires: [${section.requires.map((r) => `"${json5Escape(r)}"`).join(", ")}],`);
-        if (section.notes) {
-          lines.push(`      notes: "${json5Escape(section.notes)}",`);
-        }
-        if (section.missing && section.missing.length) {
-          lines.push(`      // missing: ${section.missing.map((m) => json5Escape(m)).join(", ")}`);
-        }
+        lines.push(`      id: "${json5Escape(mod.sectionId || mod.resource)}",`);
+        lines.push(`      label: "${json5Escape(mod.label)}",`);
+        lines.push("      enabled: true,");
+        lines.push(`      resources: ["${json5Escape(mod.resource)}"],`);
+        lines.push(`      dependsOn: [${(mod.dependsOn || []).map((d) => `"${json5Escape(d)}"`).join(", ")}],`);
+        lines.push(`      requires: [${(mod.requires || []).map((d) => `"${json5Escape(d)}"`).join(", ")}],`);
         lines.push(`    }${comma}`);
       });
-
       lines.push("  ],");
-      lines.push("");
       lines.push("  recommendedEnsureOrder: [");
-      lines.push(`    "ensure ${json5Escape(groupName)}",`);
+      lines.push(`    "ensure ${json5Escape(state.pack?.pack?.ensureGroup || groupName)}",`);
       lines.push("  ],");
       lines.push("}");
       lines.push("");
       return lines.join("\n");
     }
 
-    async function generateLoader() {
-      const selected = getSelectedMods();
-      if (selected.length === 0) {
-        log("WARN: Keine Mods ausgewählt.", "warn");
-        return;
-      }
-
-      const groupName = groupSelect.value;
-      if (!groupName) {
-        log("ERROR: Keine Ressourcen-Gruppe gewählt.", "err");
-        return;
-      }
-
-      const sections = [];
-      const externalRequires = new Set();
-
-      for (const modName of selected) {
-        const modMeta = await getResourceMetaByName(modName);
-        if (!modMeta) {
-          log(`WARN: Mod nicht mehr gefunden: ${modName}`, "warn");
-          continue;
-        }
-
-        const resolved = await resolveDependenciesForMod(modName);
-        const requires = [];
-        for (const name of resolved.ordered) {
-          if (name === modName) continue;
-          if (state.resourceIndex.has(name)) {
-            // local resource dependency — listed under dependsOn-like requires if outside selection
-            if (!selected.includes(name)) requires.push(name);
-          }
-        }
-        for (const dep of resolved.missing) {
-          externalRequires.add(dep);
-          requires.push(dep);
-        }
-        for (const dep of resolved.builtinDeps) {
-          requires.push(dep);
-        }
-
-        sections.push({
-          id: modName,
-          label: modName,
-          enabled: true,
-          resources: [modName],
-          dependsOn: [],
-          requires: [...new Set(requires)],
-          missing: resolved.missing,
-          notes: resolved.missing.length
-            ? `Missing deps: ${resolved.missing.join(", ")}`
-            : ""
-        });
-      }
-
-      let content = buildPackManifestJson5(groupName, sections);
-      // Inject collected externalRequires if any.
-      if (externalRequires.size > 0) {
-        const list = [...externalRequires].map((r) => `"${json5Escape(r)}"`).join(", ");
-        content = content.replace(
-          "  externalRequires: [],",
-          `  externalRequires: [${list}],`
-        );
-      }
-
-      const relOutput = `resources/${groupName}/modsldr.JSON5`;
-      state.generatedLoaders = [{ relOutput, content }];
-      state.generatedRelOutput = relOutput;
-      state.generatedText = content;
-      loaderPreview.value = content;
-
-      log(`OK: Pack-Manifest Vorschau erzeugt → ${relOutput} (${sections.length} Sections).`, "ok");
-      const totalMissing = sections.reduce((sum, g) => sum + (g.missing?.length || 0), 0);
-      if (totalMissing > 0) {
-        log(`WARN: ${totalMissing} fehlende Abhängigkeiten (siehe notes/missing in Vorschau).`, "warn");
-      }
-    }
-
-    async function saveTextToBase(filename, content) {
-      if (!state.baseHandle) {
-        log("ERROR: Erst Example.base wählen.", "err");
-        return false;
-      }
-
-      // Support nested paths like resources/[group]/modsldr.JSON5
-      const parts = filename.split("/").filter(Boolean);
-      let dir = state.baseHandle;
-      for (let i = 0; i < parts.length - 1; i++) {
-        dir = await dir.getDirectoryHandle(parts[i], { create: true });
-      }
-      const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
-      const w = await fh.createWritable();
-      await w.write(content);
-      await w.close();
-      return true;
-    }
-
-    async function pickBase() {
+    document.getElementById("pickSrcBtn").addEventListener("click", async () => {
       try {
-        const base = await window.showDirectoryPicker({ mode: "readwrite" });
-        state.baseHandle = base;
-        baseLabel.value = `Base: ${base.name}`;
-
-        state.resourcesHandle = await base.getDirectoryHandle("resources");
-        resourcesLabel.value = "resources/: gefunden";
-
-        state.groups.clear();
-        for await (const [name, handle] of state.resourcesHandle.entries()) {
-          if (handle.kind === "directory") {
-            state.groups.set(name, handle);
-          }
-        }
-
-        const names = [...state.groups.keys()].sort((a, b) => a.localeCompare(b));
-        groupSelect.innerHTML = "";
-        for (const name of names) {
-          const o = document.createElement("option");
-          o.value = name;
-          o.textContent = name;
-          groupSelect.appendChild(o);
-        }
-        if (state.groups.has("[example]")) {
-          groupSelect.value = "[example]";
-        }
-
-        await buildResourceIndex();
-        log(`OK: Base gewählt (${base.name}), ${names.length} Ressourcen-Gruppen gefunden.`, "ok");
-      } catch (err) {
-        log(`ERROR: Base-Auswahl fehlgeschlagen: ${err.message || err}`, "err");
-      }
-    }
-
-    document.getElementById("pickBaseBtn").addEventListener("click", pickBase);
-    document.getElementById("scanGroupBtn").addEventListener("click", async () => {
-      try {
-        await scanSelectedGroup();
-      } catch (err) {
-        log(`ERROR: Scan fehlgeschlagen: ${err.message || err}`, "err");
-      }
+        state.srcBase = await window.showDirectoryPicker({ mode: "readwrite" });
+        srcLabel.value = `Quelle (Pack): ${state.srcBase.name}  ← z.B. txData/Qbox.base`;
+        log(`OK: Quelle gewählt → ${state.srcBase.name}`, "ok");
+        await loadSelectedPack();
+      } catch (_) {}
     });
+
+    document.getElementById("pickDstBtn").addEventListener("click", async () => {
+      try {
+        state.dstBase = await window.showDirectoryPicker({ mode: "readwrite" });
+        dstLabel.value = `Ziel (Server): ${state.dstBase.name}  ← z.B. txData/Qbox.base`;
+        log(`OK: Ziel gewählt → ${state.dstBase.name}`, "ok");
+      } catch (_) {}
+    });
+
+    document.getElementById("loadPackBtn").addEventListener("click", () => loadSelectedPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("reloadPackBtn").addEventListener("click", () => loadSelectedPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
 
     document.getElementById("selectAllBtn").addEventListener("click", () => {
-      for (const mod of state.groupMods) {
-        const chk = document.getElementById(`mod_${mod.name}`);
-        if (chk) chk.checked = true;
+      for (const mod of state.modules) {
+        if (mod.externalOnly) continue;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el) el.checked = true;
       }
     });
-
     document.getElementById("selectNoneBtn").addEventListener("click", () => {
-      for (const mod of state.groupMods) {
-        const chk = document.getElementById(`mod_${mod.name}`);
-        if (chk) chk.checked = false;
+      for (const mod of state.modules) {
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el && !el.disabled) el.checked = false;
+      }
+    });
+    document.getElementById("selectEnabledBtn").addEventListener("click", () => {
+      for (const mod of state.modules) {
+        if (mod.externalOnly) continue;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el) el.checked = !!mod.enabled;
       }
     });
 
-    document.getElementById("generateBtn").addEventListener("click", async () => {
-      try {
-        await generateLoader();
-      } catch (err) {
-        log(`ERROR: Erzeugung fehlgeschlagen: ${err.message || err}`, "err");
-      }
+    document.getElementById("loadCompareBtn").addEventListener("click", () => loadCompare().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("saveOverrideBtn").addEventListener("click", () => {
+      const rel = compareFileSelect.value;
+      state.manualOverrides[rel] = document.getElementById("mergedText").value;
+      log(`OK: Override für Ausgabe zum Server gespeichert → ${rel}`, "ok");
     });
+    document.getElementById("applyBtn").addEventListener("click", () => applyPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
 
-    document.getElementById("saveLoaderBtn").addEventListener("click", async () => {
+    document.getElementById("generateManifestBtn").addEventListener("click", () => {
+      if (!state.pack && !state.packMeta) {
+        log("WARN: Zuerst Pack laden.", "warn");
+        return;
+      }
+      state.manifestPreview = buildManifestFromSelection();
+      document.getElementById("manifestPreview").value = state.manifestPreview;
+      log("OK: Manifest-Vorschau aus Auswahl erzeugt.", "ok");
+    });
+    document.getElementById("saveManifestBtn").addEventListener("click", async () => {
       try {
-        if (!state.generatedText) await generateLoader();
-        if (!state.generatedText) return;
-        for (const item of state.generatedLoaders) {
-          await saveTextToBase(item.relOutput, item.content);
-          log(`OK: ${item.relOutput} gespeichert.`, "ok");
+        if (!state.srcBase) return log("ERROR: Quelle fehlt.", "err");
+        if (!state.manifestPreview) {
+          state.manifestPreview = buildManifestFromSelection();
+          document.getElementById("manifestPreview").value = state.manifestPreview;
         }
+        const path = state.packMeta?.manifestPath || "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5";
+        await writeText(state.srcBase, path, state.manifestPreview);
+        log(`OK: ${path} in Quelle gespeichert.`, "ok");
       } catch (err) {
-        log(`ERROR: Speichern fehlgeschlagen: ${err.message || err}`, "err");
+        log(`ERROR: ${err.message || err}`, "err");
+      }
+    });
+    document.getElementById("copyManifestBtn").addEventListener("click", async () => {
+      try {
+        if (!state.manifestPreview) state.manifestPreview = buildManifestFromSelection();
+        await navigator.clipboard.writeText(state.manifestPreview);
+        log("OK: Manifest in Zwischenablage.", "ok");
+      } catch (err) {
+        log(`ERROR: ${err.message || err}`, "err");
       }
     });
 
-    document.getElementById("copyLoaderBtn").addEventListener("click", async () => {
-      try {
-        if (!state.generatedText) await generateLoader();
-        if (!state.generatedText) return;
-        await navigator.clipboard.writeText(state.generatedText);
-        log("OK: modsldr.JSON5 in Zwischenablage kopiert.", "ok");
-      } catch (err) {
-        log(`ERROR: Kopieren fehlgeschlagen: ${err.message || err}`, "err");
-      }
-    });
-
-    document.getElementById("saveJsonBtn").addEventListener("click", async () => {
-      try {
-        const payload = {
-          generatedAt: new Date().toISOString(),
-          group: groupSelect.value || null,
-          selectedMods: getSelectedMods()
-        };
-        await saveTextToBase("modsldr.selection.json", JSON.stringify(payload, null, 2));
-        log("OK: modsldr.selection.json gespeichert.", "ok");
-      } catch (err) {
-        log(`ERROR: JSON-Speichern fehlgeschlagen: ${err.message || err}`, "err");
-      }
-    });
+    initPackSelect();
+    initCompareSelect();
+    state.pack = structuredClone(FALLBACK_PACK);
+    state.packMeta = KNOWN_PACKS[0];
+    state.modules = buildModulesFromPack(state.pack, state.packMeta);
+    renderResources();
+    packHint.textContent = "Fallback-Pack aktiv — Quelle wählen und „Pack laden“ für modsldr.JSON5.";
+    log("Bereit. 1) Quelle+Ziel (txData/Qbox.base) wählen  2) Pack laden  3) Ressourcen/Configs prüfen  4) Anwenden.");
   </script>
 </body>
 </html>
