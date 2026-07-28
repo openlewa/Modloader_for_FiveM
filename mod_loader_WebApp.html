@@ -147,6 +147,7 @@
     const CORE_FILES = [
       "server.cfg",
       "ox.cfg",
+      // ox.secrets.cfg bewusst NICHT hier — Server-Secrets nie überschreiben
       "resources/[qbx]/qbx_core/config/server.lua",
       "resources/[qbx]/qbx_smallresources/qbx_hudcomponents/config.lua",
       "resources/[qbx]/qbx_smallresources/qbx_disableservices/config.lua",
@@ -162,9 +163,17 @@
       "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
     ];
 
+    // Dateien, die nur vom Server kommen / nie aus dem Pack überschrieben werden.
+    const PRESERVE_ON_SERVER = [
+      "ox.secrets.cfg",
+      "secrets.cfg",
+      "resources/[gamemods]/vMenu/config/vmenu_principals.cfg"
+    ];
+
     const COMPARE_FILES = [
       "server.cfg",
       "ox.cfg",
+      "ox.secrets.cfg",
       "resources/[gamemods]/vMenu/config/permissions.cfg",
       "resources/[gamemods]/vMenu/config/addons.json",
       "resources/[Qbox-Fast-Paced-PvP-Gameplay]/player_detection/config/settings.json",
@@ -518,6 +527,22 @@
       if (document.getElementById("mergeVmenuCfg").checked) {
         if (!confirm("add_principal Einträge aus dem Server-Ziel in vMenu permissions behalten?")) {
           document.getElementById("mergeVmenuCfg").checked = false;
+        }
+      }
+
+      for (const rel of PRESERVE_ON_SERVER) {
+        const exists = await readTextIfExists(state.dstBase, rel);
+        if (exists) {
+          log(`KEEP: ${rel} (Server-Secret/Principals — nicht überschrieben)`, "ok");
+        } else {
+          const fromPack = await readTextIfExists(state.srcBase, rel);
+          const fromExample = await readTextIfExists(state.srcBase, `${rel}.example`);
+          if (!exists && (fromPack || fromExample)) {
+            await writeText(state.dstBase, rel, fromPack || fromExample);
+            log(`OK  : ${rel} neu angelegt (nur weil auf Server fehlte)`, "ok");
+          } else {
+            log(`INFO: ${rel} fehlt auf Quelle und Ziel — ggf. .example kopieren`, "warn");
+          }
         }
       }
 
