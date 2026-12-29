@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -27,99 +27,103 @@
     .chk input { width: auto; margin-top: 2px; }
     a { color: #84b9ff; }
     .panel-head { margin-bottom: 6px; padding: 6px 8px; border-radius: 6px; background: #121826; border: 1px solid #2c3850; }
+    .cfg-bookmarks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .bookmark { width: auto; border: 1px solid #52617f; background: #101827; color: #dbe7ff; padding: 6px 10px; border-radius: 0; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); }
+    .errors-card { border: 1px solid #8a5a2b; background: #20160b; color: #ffe4be; border-radius: 10px; padding: 12px; margin-top: 10px; }
+    .error-item { border-top: 1px solid #5c4125; padding-top: 10px; margin-top: 10px; }
+    .error-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+    pre.mono { white-space: pre-wrap; border: 1px solid #34435d; border-radius: 8px; padding: 8px; background: #0d1320; }
   </style>
 </head>
 <body>
   <div class="card">
     <h2>mod_loader_WebApp</h2>
     <div class="hint">
-      Ersetzt schrittweise <span class="mono">pvp_pack_webapp</span>.
-      Basisordner = <span class="mono">txData/&lt;Example.base&gt;</span> (z.&nbsp;B. <span class="mono">txData/Qbox.base</span>), nicht nur <span class="mono">txData</span>.
-      Packs mit <span class="mono">modsldr.JSON5</span> steuern die Ressourcen-Auswahl. FiveM führt das Manifest nicht aus —
+      Replaces <span class="mono">pvp_pack_webapp</span> step by step.
+      Base folder = <span class="mono">txData/&lt;Example.base&gt;</span> (for example <span class="mono">txData/Qbox.base</span>), not just <span class="mono">txData</span>.
+      Packs with <span class="mono">modsldr.JSON5</span> control resources and Manifest v2 CFG patches. FiveM does not execute the manifest —
       Runtime bleibt <span class="mono">ensure [Gruppe]</span>.
     </div>
     <div class="row" style="margin-top:10px;">
-      <input id="srcLabel" readonly placeholder="Quelle (Pack-Repo Base): nicht gewählt — z.B. txData/Qbox.base" />
-      <input id="dstLabel" readonly placeholder="Ziel (Server Base): nicht gewählt — z.B. txData/Qbox.base" />
+      <input id="srcLabel" readonly placeholder="Source (Mod Pack Base): not selected — e.g. txData/Qbox.base" />
+      <input id="dstLabel" readonly placeholder="Target (Server Base): not selected — e.g. txData/Qbox.base" />
     </div>
     <div class="row3" style="margin-top:10px;">
-      <button id="pickSrcBtn">Quelle wählen (Pack / Repo)</button>
-      <button id="pickDstBtn">Ziel wählen (Server)</button>
-      <button id="applyBtn">Ausgewählte Änderungen anwenden</button>
+      <button id="pickSrcBtn">Select source (Mod Pack / Repo)</button>
+      <button id="pickDstBtn">Select target (Server)</button>
+      <button id="applyBtn">Apply selected changes</button>
     </div>
   </div>
 
   <div class="card">
-    <h3>1. Pack-Auswahl</h3>
+    <h3>1. Pack selection</h3>
     <div class="row3">
       <select id="packSelect"></select>
-      <button id="loadPackBtn" class="secondary">Pack / modsldr.JSON5 laden</button>
-      <button id="reloadPackBtn" class="secondary">Neu laden</button>
+      <button id="loadPackBtn" class="secondary">Load pack / modsldr.JSON5</button>
+      <button id="reloadPackBtn" class="secondary">Reload</button>
     </div>
-    <div class="hint" id="packHint">Noch kein Pack geladen.</div>
+    <div class="hint" id="packHint">No pack loaded yet.</div>
   </div>
 
   <div class="card">
-    <h3>2. Ressourcen-Auswahl</h3>
+    <h3>2. Resource selection</h3>
     <div class="row3" style="margin-bottom:10px;">
-      <button id="selectAllBtn" class="secondary">Alle auswählen</button>
-      <button id="selectNoneBtn" class="secondary">Auswahl leeren</button>
-      <button id="selectEnabledBtn" class="secondary">Nur enabled aus Manifest</button>
+      <button id="selectAllBtn" class="secondary">Select all</button>
+      <button id="selectNoneBtn" class="secondary">Clear selection</button>
+      <button id="selectEnabledBtn" class="secondary">Manifest enabled only</button>
     </div>
     <div id="resourceList" class="mods"></div>
   </div>
 
   <div class="card">
-    <h3>3. Config-Übernahme</h3>
+    <h3>3. Config transfer</h3>
     <div class="row3">
-      <label class="chk"><input id="mergeServerCfg" type="checkbox" checked /> server.cfg: wichtige Ziel-Werte behalten</label>
-      <label class="chk"><input id="mergeVmenuCfg" type="checkbox" checked /> vMenu-Identifier in vmenu_principals behalten</label>
-      <label class="chk"><input id="openCompareOnApply" type="checkbox" /> Vor Apply Compare laden</label>
-    </div>
-    <div class="row3" style="margin-top:10px;">
-      <label class="chk"><input id="migrateSecrets" type="checkbox" checked /> Secrets/Identifier nach secrets.cfg &amp; vmenu_principals migrieren</label>
-      <button id="checkSecretsBtn" class="secondary">Secrets-Status prüfen</button>
-      <span class="hint" id="secretsStatusHint">Noch nicht geprüft.</span>
+      <label class="chk"><input id="openCompareOnApply" type="checkbox" /> Load compare before apply</label>
+      <span class="hint">Manifest v2 patches drive CFG changes. Server values stay only when a patch sets <span class="mono">keepServerValue: true</span>.</span>
+      <span class="hint">Keys and identifiers stay in their target CFG files.</span>
     </div>
     <div class="row3" style="margin-top:10px;">
       <select id="compareFileSelect"></select>
-      <button id="loadCompareBtn" class="secondary">Compare laden</button>
-      <button id="saveOverrideBtn" class="secondary">Merge als Override speichern</button>
+      <button id="loadCompareBtn" class="secondary">Load compare</button>
+      <button id="saveOverrideBtn" class="secondary">Save merge override</button>
     </div>
+    <div id="cfgBookmarks" class="cfg-bookmarks"></div>
+    <div id="patchErrors" class="errors-card" hidden></div>
     <div class="split" style="margin-top:12px;">
       <div>
-        <div class="panel-head"><h4>aus Pack (ex Quelle)</h4></div>
-        <textarea id="srcText" placeholder="Inhalt aus der Pack-/Repo-Quelle"></textarea>
+        <div class="panel-head"><h4>Mod Pack</h4></div>
+        <textarea id="srcText" placeholder="Content from Mod Pack source"></textarea>
       </div>
       <div>
-        <div class="panel-head"><h4>Aktuell auf dem Server (ex Ziel)</h4></div>
-        <textarea id="dstText" placeholder="Aktueller Stand auf dem Ziel-Server"></textarea>
+        <div class="panel-head"><h4>Currently on the server</h4></div>
+        <textarea id="dstText" placeholder="Current target server content"></textarea>
       </div>
       <div>
-        <div class="panel-head"><h4>Ausgabe zum Server (ex Merge)</h4></div>
-        <textarea id="mergedText" placeholder="Ergebnis, das geschrieben wird (editierbar)"></textarea>
+        <div class="panel-head"><h4>Merge to server</h4></div>
+        <textarea id="mergedText" placeholder="Output written to server (editable)"></textarea>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h3>4. modsldr.JSON5 (optional erzeugen)</h3>
-    <div class="hint">Für Pack-Autoren: Manifest aus aktueller Gruppen-Auswahl neu generieren und in der Quelle speichern.</div>
+    <h3>4. modsldr.JSON5 (optional generate)</h3>
+    <div class="hint">For pack authors: generate a manifest preview from current selection and save it to the source.</div>
     <div class="row3" style="margin-top:10px;">
-      <button id="generateManifestBtn" class="secondary">Manifest-Vorschau aus Auswahl</button>
-      <button id="saveManifestBtn" class="secondary">modsldr.JSON5 in Pack speichern</button>
-      <button id="copyManifestBtn" class="secondary">Manifest kopieren</button>
+      <button id="generateManifestBtn" class="secondary">Generate manifest preview</button>
+      <button id="saveManifestBtn" class="secondary">Save modsldr.JSON5 to pack</button>
+      <button id="copyManifestBtn" class="secondary">Copy manifest</button>
     </div>
     <textarea id="manifestPreview" style="margin-top:10px; min-height:160px;" placeholder="modsldr.JSON5 Vorschau"></textarea>
   </div>
 
   <div class="card">
     <h3>LOG</h3>
-    <textarea id="log" readonly placeholder="Aktionen und Warnungen erscheinen hier…"></textarea>
+    <textarea id="log" readonly placeholder="Actions and warnings appear here..."></textarea>
   </div>
 
-  <script>
-    // Fallback, falls kein modsldr.JSON5 geladen werden kann.
+  <script type="module">
+    import { ModLoaderCore } from "./mod_loader_core.mjs";
+    // Fallback when modsldr.JSON5 cannot be loaded.
     const FALLBACK_PACK = {
       format: "modsldr.JSON5",
       version: 1,
@@ -152,7 +156,6 @@
     const CORE_FILES = [
       "server.cfg",
       "ox.cfg",
-      // ox.secrets.cfg bewusst NICHT hier — Server-Secrets nie überschreiben
       "resources/[qbx]/qbx_core/config/server.lua",
       "resources/[qbx]/qbx_smallresources/qbx_hudcomponents/config.lua",
       "resources/[qbx]/qbx_smallresources/qbx_disableservices/config.lua",
@@ -168,47 +171,10 @@
       "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
     ];
 
-    // Dateien, die nur vom Server kommen / nie aus dem Pack überschrieben werden.
-    const PRESERVE_ON_SERVER = [
-      "ox.secrets.cfg",
-      "secrets.cfg",
-      "resources/[gamemods]/vMenu/config/vmenu_principals.cfg"
-    ];
-
-    const SECRET_PATHS = {
-      serverCfg: "server.cfg",
-      oxCfg: "ox.cfg",
-      secrets: "secrets.cfg",
-      oxSecrets: "ox.secrets.cfg",
-      permissions: "resources/[gamemods]/vMenu/config/permissions.cfg",
-      vmenuPrincipals: "resources/[gamemods]/vMenu/config/vmenu_principals.cfg"
-    };
-
-    /** Aktive (nicht auskommentierte) Secret-Zeilen in server.cfg → secrets.cfg */
-    const SERVER_SECRET_PATTERNS = [
-      /^\s*(?:set\s+)?steam_webApiKey\b/i,
-      /^\s*sv_licenseKey\b/i,
-      /^\s*(?:set\s+)?mysql_connection_string\b/i,
-      /^\s*(?:set\s+)?SCREENSHOT_BASIC_TOKEN\b/i,
-      /^\s*(?:set\s+)?NPWD_AUDIO_TOKEN\b/i
-    ];
-
-    /** Aktive Ox-Secret-Zeilen in ox.cfg → ox.secrets.cfg */
-    const OX_SECRET_PATTERNS = [
-      /^\s*(?:setr?\s+)?inventory:webhook\b/i,
-      /^\s*(?:setr?\s+)?fivemanage:key\b/i,
-      /^\s*(?:setr?\s+)?ox:logger\b/i
-    ];
-
-    const IDENTIFIER_PRINCIPAL_RE = /^\s*add_principal\s+identifier\.[^\s]+\s+group\.[^\s]+/i;
-
     const COMPARE_FILES = [
       "server.cfg",
       "ox.cfg",
-      "secrets.cfg",
-      "ox.secrets.cfg",
       "resources/[gamemods]/vMenu/config/permissions.cfg",
-      "resources/[gamemods]/vMenu/config/vmenu_principals.cfg",
       "resources/[gamemods]/vMenu/config/addons.json",
       "resources/[Qbox-Fast-Paced-PvP-Gameplay]/player_detection/config/settings.json",
       "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
@@ -235,7 +201,9 @@
       packMeta: null,
       modules: [],
       manifestPreview: "",
-      manualOverrides: {}
+      manualOverrides: {},
+      patchPlan: null,
+      patchTargets: []
     };
 
     const srcLabel = document.getElementById("srcLabel");
@@ -326,376 +294,7 @@
 
     /** Minimal JSON5 → JSON for manifests (comments + trailing commas). */
     function parseJson5(text) {
-      let s = String(text);
-      s = s.replace(/\/\*[\s\S]*?\*\//g, "");
-      s = s.replace(/(^|[^:])\/\/.*$/gm, "$1");
-      s = s.replace(/,\s*([}\]])/g, "$1");
-      s = s.replace(/([{\[,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":');
-      return JSON.parse(s);
-    }
-
-    function isActiveCfgLine(line) {
-      const t = String(line).trim();
-      return t.length > 0 && !t.startsWith("#");
-    }
-
-    function lineMatchesAny(line, patterns) {
-      return patterns.some((p) => p.test(line));
-    }
-
-    function hasActiveExec(text, execTarget) {
-      const needle = String(execTarget).toLowerCase();
-      return String(text).split(/\r?\n/).some((line) => {
-        if (!isActiveCfgLine(line)) return false;
-        const t = line.trim().toLowerCase();
-        if (!t.startsWith("exec ")) return false;
-        return t.includes(needle);
-      });
-    }
-
-    function normalizePrincipalKey(line) {
-      return String(line).trim().toLowerCase().replace(/\s+#.*$/, "").replace(/\s+/g, " ");
-    }
-
-    function collectMatchingActiveLines(text, patterns) {
-      return String(text).split(/\r?\n/).filter((line) => isActiveCfgLine(line) && lineMatchesAny(line, patterns));
-    }
-
-    function collectIdentifierPrincipals(text) {
-      return String(text).split(/\r?\n/).filter((line) => isActiveCfgLine(line) && IDENTIFIER_PRINCIPAL_RE.test(line));
-    }
-
-    function appendUniqueLines(existingText, newLines, headerComment) {
-      const existing = String(existingText || "");
-      const have = new Set(
-        existing.split(/\r?\n/)
-          .filter(isActiveCfgLine)
-          .map((l) => normalizePrincipalKey(l))
-      );
-      const toAdd = [];
-      for (const line of newLines) {
-        const key = normalizePrincipalKey(line);
-        if (!key || have.has(key)) continue;
-        have.add(key);
-        toAdd.push(line.trimEnd());
-      }
-      if (!toAdd.length) return { text: existing, added: 0 };
-      const parts = [existing.replace(/\s*$/, "")];
-      if (headerComment) parts.push("", headerComment);
-      parts.push(...toAdd);
-      parts.push("");
-      return { text: parts.join("\n"), added: toAdd.length };
-    }
-
-    function replaceMatchedLinesWithComments(text, patterns, destHint) {
-      const lines = String(text).split(/\r?\n/);
-      const extracted = [];
-      const out = lines.map((line) => {
-        if (!isActiveCfgLine(line) || !lineMatchesAny(line, patterns)) return line;
-        extracted.push(line.trimEnd());
-        const short = line.trim().length > 90 ? `${line.trim().slice(0, 87)}...` : line.trim();
-        return `# → ${destHint}: ${short}`;
-      });
-      return { text: out.join("\n"), extracted };
-    }
-
-    function ensureExecAfterHint(text, execLine, hintRegex, fallbackInsertAfterRegex) {
-      if (hasActiveExec(text, execLine.replace(/^exec\s+/i, "").trim())) return text;
-      const lines = String(text).split(/\r?\n/);
-      let insertAt = -1;
-      for (let i = 0; i < lines.length; i++) {
-        if (hintRegex && hintRegex.test(lines[i])) insertAt = i + 1;
-      }
-      if (insertAt < 0 && fallbackInsertAfterRegex) {
-        for (let i = 0; i < lines.length; i++) {
-          if (fallbackInsertAfterRegex.test(lines[i])) insertAt = i + 1;
-        }
-      }
-      if (insertAt < 0) insertAt = Math.min(lines.length, 12);
-      const block = [
-        `# Secrets/Identifier → siehe Kommentar; geladen per:`,
-        execLine
-      ];
-      lines.splice(insertAt, 0, ...block);
-      return lines.join("\n");
-    }
-
-    function defaultSecretsTemplate() {
-      return [
-        "################################################################################",
-        "# secrets.cfg — Server-Secrets & Identifier (NICHT bei Pack-Updates überschreiben)",
-        "# Geladen aus server.cfg per: exec secrets.cfg",
-        "#",
-        "# Hierhin gehören:",
-        "# - sv_licenseKey, steam_webApiKey, mysql_connection_string",
-        "# - add_principal identifier.* (Server-Admins)",
-        "# - NPWD / Screenshot Tokens",
-        "################################################################################",
-        ""
-      ].join("\n");
-    }
-
-    function defaultOxSecretsTemplate() {
-      return [
-        "################################################################################",
-        "# ox.secrets.cfg — lokale Secrets / Identifier für Ox-Ressourcen",
-        "# Wird von ox.cfg per `exec ox.secrets.cfg` geladen.",
-        "################################################################################",
-        ""
-      ].join("\n");
-    }
-
-    function defaultVmenuPrincipalsTemplate() {
-      return [
-        "################################################################################",
-        "# vmenu_principals.cfg — PLAYERS / GROUPS Identifier für vMenu",
-        "# NICHT bei vMenu-/Pack-Updates überschreiben.",
-        "#",
-        "# Geladen aus server.cfg NACH permissions.cfg:",
-        "#   exec @vMenu/config/permissions.cfg",
-        "#   exec @vMenu/config/vmenu_principals.cfg",
-        "################################################################################",
-        "",
-        "# Admin group players:",
-        "",
-        "# Moderator group players:",
-        ""
-      ].join("\n");
-    }
-
-    function mergeServerCfg(sourceText, targetText) {
-      // Secrets/Identifier leben in secrets.cfg — hier nur Host/Endpoint/Locale etc. behalten.
-      const preservePatterns = [
-        /^endpoint_add_tcp\b/i, /^endpoint_add_udp\b/i, /^sv_maxclients\b/i,
-        /^sets tags\b/i,
-        /^sv_hostname\b/i, /^sets sv_projectName\b/i, /^sets sv_projectDesc\b/i,
-        /^sets locale\b/i, /^load_server_icon\b/i, /^set sv_enforceGameBuild\b/i,
-        /^add_ace group\.admin command allow\b/i
-      ];
-      const srcLines = sourceText.split(/\r?\n/);
-      const dstLines = targetText.split(/\r?\n/);
-      for (let i = 0; i < srcLines.length; i++) {
-        for (const pattern of preservePatterns) {
-          if (pattern.test(srcLines[i])) {
-            const replacement = dstLines.find((line) => pattern.test(line));
-            if (replacement) srcLines[i] = replacement;
-            break;
-          }
-        }
-      }
-      return srcLines.join("\n");
-    }
-
-    /** permissions.cfg bleibt ohne Identifier; Principals gehören in vmenu_principals.cfg */
-    function mergeVmenuPermissions(sourceText, _targetText) {
-      return sourceText;
-    }
-
-    function summarizeSecretsStatus(status) {
-      const bits = [];
-      bits.push(status.secretsExec ? "secrets.cfg✓exec" : "secrets.cfg✗exec");
-      bits.push(status.oxSecretsExec ? "ox.secrets✓exec" : "ox.secrets✗exec");
-      bits.push(status.vmenuPrincipalsExec ? "vmenu_principals✓exec" : "vmenu_principals✗exec");
-      if (status.pendingServerSecrets) bits.push(`${status.pendingServerSecrets} Secrets noch in server.cfg`);
-      if (status.pendingServerPrincipals) bits.push(`${status.pendingServerPrincipals} Identifier noch in server.cfg`);
-      if (status.pendingOxSecrets) bits.push(`${status.pendingOxSecrets} Secrets noch in ox.cfg`);
-      if (status.pendingVmenuPrincipals) bits.push(`${status.pendingVmenuPrincipals} Identifier noch in permissions.cfg`);
-      if (!status.pendingServerSecrets && !status.pendingServerPrincipals && !status.pendingOxSecrets && !status.pendingVmenuPrincipals) {
-        bits.push("nichts offen");
-      }
-      return bits.join(" · ");
-    }
-
-    async function inspectSecretsStatus(baseHandle) {
-      const serverCfg = await readTextIfExists(baseHandle, SECRET_PATHS.serverCfg);
-      const oxCfg = await readTextIfExists(baseHandle, SECRET_PATHS.oxCfg);
-      const permissions = await readTextIfExists(baseHandle, SECRET_PATHS.permissions);
-      const secrets = await readTextIfExists(baseHandle, SECRET_PATHS.secrets);
-      const oxSecrets = await readTextIfExists(baseHandle, SECRET_PATHS.oxSecrets);
-      const vmenuPrincipals = await readTextIfExists(baseHandle, SECRET_PATHS.vmenuPrincipals);
-
-      const pendingServerSecrets = collectMatchingActiveLines(serverCfg, SERVER_SECRET_PATTERNS);
-      const pendingServerPrincipals = collectIdentifierPrincipals(serverCfg);
-      const pendingOxSecrets = collectMatchingActiveLines(oxCfg, OX_SECRET_PATTERNS);
-      const pendingVmenuPrincipals = collectIdentifierPrincipals(permissions);
-
-      return {
-        secretsExists: !!secrets,
-        oxSecretsExists: !!oxSecrets,
-        vmenuPrincipalsExists: !!vmenuPrincipals,
-        secretsExec: hasActiveExec(serverCfg, "secrets.cfg"),
-        oxSecretsExec: hasActiveExec(oxCfg, "ox.secrets.cfg"),
-        vmenuPrincipalsExec: hasActiveExec(serverCfg, "vmenu_principals.cfg"),
-        pendingServerSecrets: pendingServerSecrets.length,
-        pendingServerPrincipals: pendingServerPrincipals.length,
-        pendingOxSecrets: pendingOxSecrets.length,
-        pendingVmenuPrincipals: pendingVmenuPrincipals.length,
-        details: {
-          pendingServerSecrets,
-          pendingServerPrincipals,
-          pendingOxSecrets,
-          pendingVmenuPrincipals
-        },
-        needsMigration: !!(
-          pendingServerSecrets.length ||
-          pendingServerPrincipals.length ||
-          pendingOxSecrets.length ||
-          pendingVmenuPrincipals.length ||
-          (serverCfg && !hasActiveExec(serverCfg, "secrets.cfg")) ||
-          (oxCfg && !hasActiveExec(oxCfg, "ox.secrets.cfg")) ||
-          (serverCfg && !hasActiveExec(serverCfg, "vmenu_principals.cfg"))
-        )
-      };
-    }
-
-    async function logSecretsStatus(baseHandle, label) {
-      const status = await inspectSecretsStatus(baseHandle);
-      log(`--- Secrets-Status (${label}) ---`);
-      log(`  secrets.cfg: ${status.secretsExists ? "vorhanden" : "fehlt"} · exec in server.cfg: ${status.secretsExec ? "ja" : "NEIN"}`);
-      log(`  ox.secrets.cfg: ${status.oxSecretsExists ? "vorhanden" : "fehlt"} · exec in ox.cfg: ${status.oxSecretsExec ? "ja" : "NEIN"}`);
-      log(`  vmenu_principals.cfg: ${status.vmenuPrincipalsExists ? "vorhanden" : "fehlt"} · exec in server.cfg: ${status.vmenuPrincipalsExec ? "ja" : "NEIN"}`);
-      log(`  offen in server.cfg: ${status.pendingServerSecrets} Secret(s), ${status.pendingServerPrincipals} Identifier`);
-      log(`  offen in ox.cfg: ${status.pendingOxSecrets} Secret(s)`);
-      log(`  offen in permissions.cfg: ${status.pendingVmenuPrincipals} Identifier`);
-      for (const line of status.details.pendingServerSecrets) log(`    · server.cfg secret: ${line.trim()}`);
-      for (const line of status.details.pendingServerPrincipals) log(`    · server.cfg id: ${line.trim()}`);
-      for (const line of status.details.pendingOxSecrets) log(`    · ox.cfg secret: ${line.trim()}`);
-      for (const line of status.details.pendingVmenuPrincipals) log(`    · permissions.cfg id: ${line.trim()}`);
-      const hint = document.getElementById("secretsStatusHint");
-      if (hint) {
-        hint.textContent = summarizeSecretsStatus(status);
-        hint.className = "hint " + (status.needsMigration ? "warn" : "ok");
-      }
-      if (status.needsMigration) log("→ Migration nötig (Checkbox „Secrets/Identifier migrieren“ beim Apply).", "warn");
-      else log("→ Secrets/Identifier bereits ausgelagert + exec-Verlinkung ok.", "ok");
-      return status;
-    }
-
-    /**
-     * Liest Ziel-.cfg, überträgt Secrets/Identifier in secrets.cfg / ox.secrets.cfg /
-     * vmenu_principals.cfg, schreibt exec-Links und ersetzt Quellzeilen durch Kommentare.
-     */
-    async function migrateSecretsOnTarget(baseHandle) {
-      let serverCfg = await readTextIfExists(baseHandle, SECRET_PATHS.serverCfg);
-      let oxCfg = await readTextIfExists(baseHandle, SECRET_PATHS.oxCfg);
-      let permissions = await readTextIfExists(baseHandle, SECRET_PATHS.permissions);
-      let secrets = await readTextIfExists(baseHandle, SECRET_PATHS.secrets);
-      let oxSecrets = await readTextIfExists(baseHandle, SECRET_PATHS.oxSecrets);
-      let vmenuPrincipals = await readTextIfExists(baseHandle, SECRET_PATHS.vmenuPrincipals);
-
-      if (!secrets) secrets = await readTextIfExists(baseHandle, `${SECRET_PATHS.secrets}.example`) || defaultSecretsTemplate();
-      if (!oxSecrets) oxSecrets = await readTextIfExists(baseHandle, `${SECRET_PATHS.oxSecrets}.example`) || defaultOxSecretsTemplate();
-      if (!vmenuPrincipals) {
-        vmenuPrincipals = await readTextIfExists(baseHandle, `${SECRET_PATHS.vmenuPrincipals}.example`) || defaultVmenuPrincipalsTemplate();
-      }
-
-      const report = { moved: [], execAdded: [], comments: 0 };
-
-      // --- server.cfg → secrets.cfg (keys + identifier principals)
-      if (serverCfg) {
-        const secretMove = replaceMatchedLinesWithComments(serverCfg, SERVER_SECRET_PATTERNS, "secrets.cfg");
-        serverCfg = secretMove.text;
-        report.comments += secretMove.extracted.length;
-        const idMove = replaceMatchedLinesWithComments(serverCfg, [IDENTIFIER_PRINCIPAL_RE], "secrets.cfg");
-        serverCfg = idMove.text;
-        report.comments += idMove.extracted.length;
-
-        const allMoved = [...secretMove.extracted, ...idMove.extracted];
-        if (allMoved.length) {
-          const appended = appendUniqueLines(secrets, allMoved, "# --- migriert aus server.cfg ---");
-          secrets = appended.text;
-          report.moved.push(`server.cfg → secrets.cfg (${appended.added} Zeile(n))`);
-        }
-
-        if (!hasActiveExec(serverCfg, "secrets.cfg")) {
-          serverCfg = ensureExecAfterHint(
-            serverCfg,
-            "exec secrets.cfg",
-            /Secrets|secrets\.cfg/i,
-            /^sets tags\b/i
-          );
-          report.execAdded.push("exec secrets.cfg");
-        }
-        if (!hasActiveExec(serverCfg, "vmenu_principals.cfg")) {
-          // nach permissions.cfg / vMenu-Block
-          if (/exec\s+@vMenu\/config\/permissions\.cfg/i.test(serverCfg)) {
-            const lines = serverCfg.split(/\r?\n/);
-            const out = [];
-            let inserted = false;
-            for (const line of lines) {
-              out.push(line);
-              if (!inserted && isActiveCfgLine(line) && /exec\s+@vMenu\/config\/permissions\.cfg/i.test(line)) {
-                out.push("# PLAYERS / GROUPS Identifier → vmenu_principals.cfg (überlebt vMenu-Updates)");
-                out.push("exec @vMenu/config/vmenu_principals.cfg");
-                inserted = true;
-              }
-            }
-            serverCfg = out.join("\n");
-          } else {
-            serverCfg = ensureExecAfterHint(
-              serverCfg,
-              "exec @vMenu/config/vmenu_principals.cfg",
-              /vMenu|permissions\.cfg/i,
-              /^ensure vMenu\b/i
-            );
-          }
-          report.execAdded.push("exec @vMenu/config/vmenu_principals.cfg");
-        }
-      }
-
-      // --- ox.cfg → ox.secrets.cfg
-      if (oxCfg) {
-        const oxMove = replaceMatchedLinesWithComments(oxCfg, OX_SECRET_PATTERNS, "ox.secrets.cfg");
-        oxCfg = oxMove.text;
-        report.comments += oxMove.extracted.length;
-        if (oxMove.extracted.length) {
-          const appended = appendUniqueLines(oxSecrets, oxMove.extracted, "# --- migriert aus ox.cfg ---");
-          oxSecrets = appended.text;
-          report.moved.push(`ox.cfg → ox.secrets.cfg (${appended.added} Zeile(n))`);
-        }
-        if (!hasActiveExec(oxCfg, "ox.secrets.cfg")) {
-          const trimmed = oxCfg.replace(/\s*$/, "");
-          oxCfg = `${trimmed}\n\n################################################################################\n# Secrets / lokale Overrides — siehe ox.secrets.cfg\n################################################################################\nexec ox.secrets.cfg\n`;
-          report.execAdded.push("exec ox.secrets.cfg");
-        }
-      }
-
-      // --- permissions.cfg → vmenu_principals.cfg (nur identifier.*)
-      if (permissions) {
-        const prinMove = replaceMatchedLinesWithComments(permissions, [IDENTIFIER_PRINCIPAL_RE], "vmenu_principals.cfg");
-        permissions = prinMove.text;
-        report.comments += prinMove.extracted.length;
-        if (prinMove.extracted.length) {
-          // Gruppiere grob nach admin/moderator
-          const admins = prinMove.extracted.filter((l) => /group\.admin\b/i.test(l));
-          const mods = prinMove.extracted.filter((l) => /group\.moderator\b/i.test(l));
-          const rest = prinMove.extracted.filter((l) => !/group\.(admin|moderator)\b/i.test(l));
-          let vp = vmenuPrincipals;
-          if (admins.length) {
-            const a = appendUniqueLines(vp, admins, "# Admin group players: (migriert aus permissions.cfg)");
-            vp = a.text;
-          }
-          if (mods.length) {
-            const m = appendUniqueLines(vp, mods, "# Moderator group players: (migriert aus permissions.cfg)");
-            vp = m.text;
-          }
-          if (rest.length) {
-            const r = appendUniqueLines(vp, rest, "# Weitere Identifier (migriert aus permissions.cfg)");
-            vp = r.text;
-          }
-          vmenuPrincipals = vp;
-          report.moved.push(`permissions.cfg → vmenu_principals.cfg (${prinMove.extracted.length} Identifier)`);
-        }
-      }
-
-      await writeText(baseHandle, SECRET_PATHS.secrets, secrets);
-      await writeText(baseHandle, SECRET_PATHS.oxSecrets, oxSecrets);
-      await writeText(baseHandle, SECRET_PATHS.vmenuPrincipals, vmenuPrincipals);
-      if (serverCfg) await writeText(baseHandle, SECRET_PATHS.serverCfg, serverCfg);
-      if (oxCfg) await writeText(baseHandle, SECRET_PATHS.oxCfg, oxCfg);
-      if (permissions) await writeText(baseHandle, SECRET_PATHS.permissions, permissions);
-
-      return report;
+      return ModLoaderCore.parseJson5Like(text);
     }
 
     function initPackSelect() {
@@ -762,7 +361,7 @@
           <div class="hint mono">${mod.path}</div>
           ${mod.requires?.length ? `<div class="hint">requires: ${mod.requires.join(", ")}</div>` : ""}
           ${mod.notes ? `<div class="hint">${mod.notes}</div>` : ""}
-          ${mod.link ? `<div class="hint">${mod.externalOnly ? "Download" : "Fehlt? Download"}: <a target="_blank" href="${mod.link}">${mod.link}</a></div>` : ""}
+          ${mod.link ? `<div class="hint">${mod.externalOnly ? "Download" : "Missing? Download"}: <a target="_blank" href="${mod.link}">${mod.link}</a></div>` : ""}
         `;
         // stable id without CSS.escape dependency issues
         const input = box.querySelector("input");
@@ -781,19 +380,19 @@
 
     async function loadSelectedPack() {
       if (!state.srcBase) {
-        log("ERROR: Zuerst Quelle (Pack-Repo Base, z.B. txData/Qbox.base) wählen.", "err");
+        log("ERROR: Select source first (Mod Pack base, e.g. txData/Qbox.base).", "err");
         return;
       }
       const meta = KNOWN_PACKS.find((p) => p.id === packSelect.value) || KNOWN_PACKS[0];
       state.packMeta = meta;
       const raw = await readTextIfExists(state.srcBase, meta.manifestPath);
       if (!raw) {
-        log(`WARN: ${meta.manifestPath} nicht gefunden — Fallback-Pack wird genutzt.`, "warn");
+        log(`WARN: ${meta.manifestPath} not found — using fallback pack.`, "warn");
         state.pack = structuredClone(FALLBACK_PACK);
       } else {
         try {
           state.pack = parseJson5(raw);
-          log(`OK: Pack geladen aus ${meta.manifestPath}`, "ok");
+          log(`OK: Pack loaded from ${meta.manifestPath}`, "ok");
         } catch (err) {
           log(`ERROR: modsldr.JSON5 Parse-Fehler: ${err.message || err}`, "err");
           state.pack = structuredClone(FALLBACK_PACK);
@@ -807,9 +406,84 @@
         (ensureGroup ? ` · Runtime: <span class="mono">ensure ${ensureGroup}</span>` : "");
     }
 
+    async function readPatchTargetFiles(manifest) {
+      const files = {};
+      for (const patch of manifest.patches || []) {
+        if (!patch.target || files[patch.target] !== undefined) continue;
+        files[patch.target] = await readTextIfExists(state.dstBase, patch.target);
+      }
+      return files;
+    }
+
+    async function loadManifestV2Preview() {
+      if (!state.pack || state.pack.version !== 2) {
+        log("WARN: Manifest v2 patches are not available for this pack.", "warn");
+        return null;
+      }
+      const files = await readPatchTargetFiles(state.pack);
+      const plan = ModLoaderCore.applyManifestPatches(state.pack, files);
+      state.patchPlan = plan;
+      state.patchTargets = Object.keys(files);
+      renderPatchErrors(plan.errors);
+      return plan;
+    }
+
+    function renderCfgBookmarksForText(text) {
+      const ast = ModLoaderCore.parseCfg(text);
+      const box = document.getElementById("cfgBookmarks");
+      box.innerHTML = "";
+      for (const section of ast.sections) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "bookmark";
+        btn.textContent = `◇ ${section.title} ◇`;
+        btn.addEventListener("click", () => scrollCfgPanesToLine(section.startLine));
+        box.appendChild(btn);
+      }
+    }
+
+    function scrollCfgPanesToLine(lineNumber) {
+      for (const id of ["srcText", "dstText", "mergedText"]) {
+        const el = document.getElementById(id);
+        const lines = el.value.split(/\r?\n/).length || 1;
+        el.scrollTop = (Math.max(0, lineNumber - 1) / lines) * el.scrollHeight;
+      }
+    }
+
+    function renderPatchErrors(errors) {
+      const card = document.getElementById("patchErrors");
+      card.hidden = !errors.length;
+      card.innerHTML = errors.length ? "<h4>Errors / Manual Actions</h4>" : "";
+      for (const error of errors) {
+        const item = document.createElement("div");
+        item.className = "error-item";
+        item.innerHTML = `
+          <div><b>${error.target}</b></div>
+          <div>Patch: <span class="mono">${error.patchId}</span></div>
+          <div>Problem: ${error.message}</div>
+          ${error.context ? `<pre class="mono">${error.context}</pre>` : ""}
+          ${error.suggestion ? `<div>Suggested line:</div><pre class="mono">${error.suggestion}</pre>` : ""}
+          <div class="error-actions">
+            <button type="button" class="secondary" data-action="show">Show context</button>
+            <button type="button" class="secondary" data-action="copy">Copy suggestion</button>
+            <button type="button" class="secondary" data-action="insert">Insert into Merge editor</button>
+          </div>
+        `;
+        item.querySelector('[data-action="copy"]').addEventListener("click", () => navigator.clipboard.writeText(error.suggestion || ""));
+        item.querySelector('[data-action="insert"]').addEventListener("click", () => {
+          const merged = document.getElementById("mergedText");
+          merged.value = `${merged.value.replace(/\s*$/, "")}\n${error.suggestion || ""}\n`;
+        });
+        item.querySelector('[data-action="show"]').addEventListener("click", () => {
+          if (error.context) document.getElementById("dstText").value = error.context;
+        });
+        card.appendChild(item);
+      }
+    }
+
     async function loadCompare() {
       if (!state.srcBase || !state.dstBase) {
-        log("ERROR: Quelle und Ziel zuerst wählen.", "err");
+        log("ERROR: Select source and target first.", "err");
         return;
       }
       const rel = compareFileSelect.value;
@@ -819,19 +493,19 @@
       document.getElementById("dstText").value = dstText;
 
       let merged = srcText;
-      if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
-        merged = mergeServerCfg(srcText, dstText);
-      } else if (rel.endsWith("vMenu/config/permissions.cfg") && document.getElementById("mergeVmenuCfg").checked) {
-        merged = mergeVmenuPermissions(srcText, dstText);
+      if (state.pack?.version === 2) {
+        const plan = await loadManifestV2Preview();
+        if (plan?.files?.[rel] !== undefined) merged = plan.files[rel];
       }
       if (state.manualOverrides[rel]) merged = state.manualOverrides[rel];
       document.getElementById("mergedText").value = merged;
-      log(`OK: Compare geladen → ${rel}`, "ok");
+      renderCfgBookmarksForText(dstText || srcText || merged);
+      log(`OK: Compare loaded -> ${rel}`, "ok");
     }
 
     async function applyPack() {
       if (!state.srcBase || !state.dstBase) {
-        log("ERROR: Bitte zuerst Quelle und Ziel wählen (jeweils txData/Qbox.base o.ä.).", "err");
+        log("ERROR: Select source and target first (each txData/Qbox.base or similar).", "err");
         return;
       }
       if (!state.pack) await loadSelectedPack();
@@ -840,119 +514,36 @@
       }
 
       logEl.value = "";
-      log(`Quelle (Pack): ${state.srcBase.name}`);
-      log(`Ziel (Server): ${state.dstBase.name}`);
+      log(`Source (Mod Pack): ${state.srcBase.name}`);
+      log(`Target (Server): ${state.dstBase.name}`);
       log(`Pack: ${state.pack?.pack?.label || state.packMeta?.label || "?"}`);
       log("");
 
-      if (document.getElementById("mergeServerCfg").checked) {
-        if (!confirm("Wichtige Werte aus der Server-server.cfg (Ziel) in die Ausgabe übernehmen?")) {
-          document.getElementById("mergeServerCfg").checked = false;
-        }
+      const plan = state.pack?.version === 2 ? await loadManifestV2Preview() : null;
+      const errorTargets = new Set((plan?.errors || []).map((error) => error.target));
+      if (plan?.errors?.length) {
+        log(`WARN: ${plan.errors.length} manifest patch error(s). Files with errors will not be auto-written.`, "warn");
       }
-      if (document.getElementById("mergeVmenuCfg").checked) {
-        if (!confirm("vMenu-Identifier (add_principal) aus dem Ziel in vmenu_principals.cfg behalten?")) {
-          document.getElementById("mergeVmenuCfg").checked = false;
-        }
-      }
-
-      // Zuerst Secrets/Identifier aus Ziel-.cfg in secrets.cfg / vmenu_principals / ox.secrets ziehen
-      if (document.getElementById("migrateSecrets").checked) {
-        log("--- Secrets/Identifier Migration ---");
-        const before = await inspectSecretsStatus(state.dstBase);
-        log(`Vorher: ${summarizeSecretsStatus(before)}`);
-        if (before.needsMigration) {
-          const report = await migrateSecretsOnTarget(state.dstBase);
-          for (const m of report.moved) log(`MIG : ${m}`, "ok");
-          for (const e of report.execAdded) log(`EXEC: ${e} eingetragen`, "ok");
-          if (report.comments) log(`OK  : ${report.comments} Quellzeile(n) durch Kommentar „→ Zielfile“ ersetzt`, "ok");
-          if (!report.moved.length && !report.execAdded.length) {
-            log("INFO: Keine offenen Secrets-Zeilen — nur Dateien/Links geprüft.", "ok");
+      if (plan) {
+        for (const [target, content] of Object.entries(plan.files)) {
+          if (errorTargets.has(target) && !state.manualOverrides[target]) {
+            log(`WARN: ${target} has unresolved patch errors; not written automatically.`, "warn");
+            continue;
           }
-        } else {
-          log("OK  : Secrets bereits ausgelagert, exec-Verlinkung vorhanden.", "ok");
-        }
-        await logSecretsStatus(state.dstBase, "Ziel nach Migration");
-        log("");
-      }
-
-      for (const rel of PRESERVE_ON_SERVER) {
-        const exists = await readTextIfExists(state.dstBase, rel);
-        if (exists) {
-          log(`KEEP: ${rel} (Server-Secret/Principals — nicht überschrieben)`, "ok");
-        } else {
-          const fromPack = await readTextIfExists(state.srcBase, rel);
-          const fromExample = await readTextIfExists(state.srcBase, `${rel}.example`);
-          if (!exists && (fromPack || fromExample)) {
-            await writeText(state.dstBase, rel, fromPack || fromExample);
-            log(`OK  : ${rel} neu angelegt (nur weil auf Server fehlte)`, "ok");
-          } else {
-            log(`INFO: ${rel} fehlt auf Quelle und Ziel — ggf. .example kopieren`, "warn");
-          }
-        }
-      }
-
-      // Vor permissions-Overwrite: Identifier aus Ziel-permissions in vmenu_principals sichern
-      if (document.getElementById("mergeVmenuCfg").checked) {
-        const dstPerm = await readTextIfExists(state.dstBase, SECRET_PATHS.permissions);
-        const fromPerm = collectIdentifierPrincipals(dstPerm);
-        if (fromPerm.length) {
-          let vp = await readTextIfExists(state.dstBase, SECRET_PATHS.vmenuPrincipals)
-            || await readTextIfExists(state.srcBase, `${SECRET_PATHS.vmenuPrincipals}.example`)
-            || defaultVmenuPrincipalsTemplate();
-          const appended = appendUniqueLines(vp, fromPerm, "# übernommen aus Server-permissions vor Pack-Update");
-          await writeText(state.dstBase, SECRET_PATHS.vmenuPrincipals, appended.text);
-          log(`KEEP: ${appended.added} Identifier → vmenu_principals.cfg gesichert`, "ok");
+          await writeText(state.dstBase, target, state.manualOverrides[target] || content);
+          log(`OK  : ${target} (Manifest v2 patches)`, "ok");
         }
       }
 
       for (const rel of CORE_FILES) {
         try {
+          if (plan && state.patchTargets.includes(rel)) {
+            log(`SKIP: ${rel} handled by Manifest v2 patches`, "ok");
+            continue;
+          }
           if (state.manualOverrides[rel]) {
             await writeText(state.dstBase, rel, state.manualOverrides[rel]);
-            log(`OK  : ${rel} (Override → Ausgabe zum Server)`, "ok");
-            continue;
-          }
-          if (rel === "server.cfg" && document.getElementById("mergeServerCfg").checked) {
-            const srcText = await readTextIfExists(state.srcBase, rel);
-            const dstText = await readTextIfExists(state.dstBase, rel);
-            let merged = mergeServerCfg(srcText, dstText);
-            // Pack-server.cfg sollte exec secrets / vmenu_principals schon haben; sonst nachziehen
-            if (!hasActiveExec(merged, "secrets.cfg")) {
-              merged = ensureExecAfterHint(merged, "exec secrets.cfg", /Secrets|secrets\.cfg/i, /^sets tags\b/i);
-            }
-            if (!hasActiveExec(merged, "vmenu_principals.cfg")) {
-              const lines = merged.split(/\r?\n/);
-              const out = [];
-              let inserted = false;
-              for (const line of lines) {
-                out.push(line);
-                if (!inserted && isActiveCfgLine(line) && /exec\s+@vMenu\/config\/permissions\.cfg/i.test(line)) {
-                  out.push("# PLAYERS / GROUPS Identifier → vmenu_principals.cfg (überlebt vMenu-Updates)");
-                  out.push("exec @vMenu/config/vmenu_principals.cfg");
-                  inserted = true;
-                }
-              }
-              merged = inserted ? out.join("\n") : ensureExecAfterHint(merged, "exec @vMenu/config/vmenu_principals.cfg", /vMenu/i, /^ensure vMenu\b/i);
-            }
-            await writeText(state.dstBase, rel, merged);
-            log(`OK  : ${rel} (Merge Pack+Server, Secrets bleiben in secrets.cfg)`, "ok");
-            continue;
-          }
-          if (rel.endsWith("vMenu/config/permissions.cfg")) {
-            const srcText = await readTextIfExists(state.srcBase, rel);
-            // Nie Identifier zurück in permissions schreiben
-            await writeText(state.dstBase, rel, mergeVmenuPermissions(srcText, ""));
-            log(`OK  : ${rel} (ohne Identifier — siehe vmenu_principals.cfg)`, "ok");
-            continue;
-          }
-          if (rel === "ox.cfg") {
-            let srcText = await readTextIfExists(state.srcBase, rel);
-            if (!hasActiveExec(srcText, "ox.secrets.cfg")) {
-              srcText = `${srcText.replace(/\s*$/, "")}\n\nexec ox.secrets.cfg\n`;
-            }
-            await writeText(state.dstBase, rel, srcText);
-            log(`OK  : ${rel} (ox.secrets.cfg bleibt erhalten)`, "ok");
+            log(`OK  : ${rel} (Override -> Merge to server)`, "ok");
             continue;
           }
           await copyFileBinary(state.srcBase, state.dstBase, rel);
@@ -968,7 +559,7 @@
           await copyDirByPath(state.srcBase, state.dstBase, mod.path);
           log(`OK  : ${mod.path}/`, "ok");
         } catch (err) {
-          log(`WARN: Ressource fehlt → ${mod.path}`, "warn");
+          log(`WARN: Missing resource -> ${mod.path}`, "warn");
           if (mod.link) log(`LINK: ${mod.link}`, "warn");
         }
       }
@@ -978,7 +569,7 @@
       }
 
       log("");
-      log("Fertig. Danach Server neu starten.", "ok");
+      log("Done. Restart the server afterwards.", "ok");
     }
 
     function json5Escape(str) {
@@ -1027,8 +618,8 @@
     document.getElementById("pickSrcBtn").addEventListener("click", async () => {
       try {
         state.srcBase = await window.showDirectoryPicker({ mode: "readwrite" });
-        srcLabel.value = `Quelle (Pack): ${state.srcBase.name}  ← z.B. txData/Qbox.base`;
-        log(`OK: Quelle gewählt → ${state.srcBase.name}`, "ok");
+        srcLabel.value = `Source (Mod Pack): ${state.srcBase.name}  <- e.g. txData/Qbox.base`;
+        log(`OK: Source selected -> ${state.srcBase.name}`, "ok");
         await loadSelectedPack();
       } catch (_) {}
     });
@@ -1036,8 +627,8 @@
     document.getElementById("pickDstBtn").addEventListener("click", async () => {
       try {
         state.dstBase = await window.showDirectoryPicker({ mode: "readwrite" });
-        dstLabel.value = `Ziel (Server): ${state.dstBase.name}  ← z.B. txData/Qbox.base`;
-        log(`OK: Ziel gewählt → ${state.dstBase.name}`, "ok");
+        dstLabel.value = `Target (Server): ${state.dstBase.name}  <- e.g. txData/Qbox.base`;
+        log(`OK: Target selected -> ${state.dstBase.name}`, "ok");
       } catch (_) {}
     });
 
@@ -1066,26 +657,10 @@
     });
 
     document.getElementById("loadCompareBtn").addEventListener("click", () => loadCompare().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
-    document.getElementById("checkSecretsBtn").addEventListener("click", async () => {
-      try {
-        const base = state.dstBase || state.srcBase;
-        if (!base) {
-          log("ERROR: Zuerst Quelle oder Ziel wählen.", "err");
-          return;
-        }
-        const label = state.dstBase ? "Ziel (Server)" : "Quelle (Pack)";
-        await logSecretsStatus(base, label);
-        if (state.srcBase && state.dstBase && state.srcBase !== state.dstBase) {
-          await logSecretsStatus(state.srcBase, "Quelle (Pack)");
-        }
-      } catch (e) {
-        log(`ERROR: ${e.message || e}`, "err");
-      }
-    });
     document.getElementById("saveOverrideBtn").addEventListener("click", () => {
       const rel = compareFileSelect.value;
       state.manualOverrides[rel] = document.getElementById("mergedText").value;
-      log(`OK: Override für Ausgabe zum Server gespeichert → ${rel}`, "ok");
+      log(`OK: Merge override saved -> ${rel}`, "ok");
     });
     document.getElementById("applyBtn").addEventListener("click", () => applyPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
 
@@ -1100,14 +675,14 @@
     });
     document.getElementById("saveManifestBtn").addEventListener("click", async () => {
       try {
-        if (!state.srcBase) return log("ERROR: Quelle fehlt.", "err");
+        if (!state.srcBase) return log("ERROR: Source missing.", "err");
         if (!state.manifestPreview) {
           state.manifestPreview = buildManifestFromSelection();
           document.getElementById("manifestPreview").value = state.manifestPreview;
         }
         const path = state.packMeta?.manifestPath || "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5";
         await writeText(state.srcBase, path, state.manifestPreview);
-        log(`OK: ${path} in Quelle gespeichert.`, "ok");
+        log(`OK: ${path} saved to source.`, "ok");
       } catch (err) {
         log(`ERROR: ${err.message || err}`, "err");
       }
@@ -1128,8 +703,8 @@
     state.packMeta = KNOWN_PACKS[0];
     state.modules = buildModulesFromPack(state.pack, state.packMeta);
     renderResources();
-    packHint.textContent = "Fallback-Pack aktiv — Quelle wählen und „Pack laden“ für modsldr.JSON5.";
-    log("Bereit. 1) Quelle+Ziel (txData/Qbox.base) wählen  2) Pack laden  3) Ressourcen/Configs prüfen  4) Anwenden.");
+    packHint.textContent = "Fallback pack active — select source and load pack for modsldr.JSON5.";
+    log("Ready. 1) Select source+target (txData/Qbox.base)  2) Load pack  3) Review resources/configs  4) Apply.");
   </script>
 </body>
 </html>
