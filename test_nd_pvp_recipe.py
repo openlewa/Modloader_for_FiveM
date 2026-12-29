@@ -15,7 +15,10 @@ from nd_pvp_rules import (
     death_action,
     deduct_cost,
     freedomstrike_reward,
+    gasmask_ignores_smoke,
+    store_robbery_timer,
     tick_focus,
+    wanted_escape_seconds,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +118,20 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(reward["account"], "bank")
         self.assertGreater(reward["amount"], 0)
 
+    def test_wanted_escape_uses_base_game_unseen_times(self):
+        self.assertEqual(wanted_escape_seconds(1), 30)
+        self.assertEqual(wanted_escape_seconds(3), 60)
+        self.assertEqual(wanted_escape_seconds(5), 90)
+
+    def test_store_robbery_timer_shortens_on_violence(self):
+        self.assertEqual(store_robbery_timer(False), 120)
+        self.assertEqual(store_robbery_timer(True), 60)
+
+    def test_gasmask_ignores_smoke_only_when_worn_inside_cloud(self):
+        self.assertTrue(gasmask_ignores_smoke(True, True))
+        self.assertFalse(gasmask_ignores_smoke(True, False))
+        self.assertFalse(gasmask_ignores_smoke(False, True))
+
 
 class RecipeTests(unittest.TestCase):
     def test_recipe_file_exists_and_has_metadata(self):
@@ -175,6 +192,15 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("sv_enforceGameBuild 3095", server)
         self.assertIn("$minFxVersion: 7290", text)
 
+    def test_recipes_download_drivev_and_inversepower(self):
+        for name in ("nd-pvp.yaml", "nd-pvp-enhanced.yaml"):
+            text = (RECIPE_DIR / name).read_text(encoding="utf-8")
+            self.assertIn("JemmaSinclair/DriveV_Fivem_port/releases/download/7.4/DriveV.zip", text)
+            self.assertIn("Weilher420/InversePower_FiveM_Port", text)
+            self.assertIn("resources/[standalone]/DriveV", text)
+            self.assertIn("resources/[standalone]/InversePower", text)
+            self.assertNotIn("CombatTweaksNG.asi", text)
+
     def test_cfg_files_exist_and_match_nd_pvp_rules(self):
         server = (RECIPE_DIR / "server.cfg").read_text(encoding="utf-8")
         inventory = (RECIPE_DIR / "inventory.cfg").read_text(encoding="utf-8")
@@ -194,7 +220,11 @@ class RecipeTests(unittest.TestCase):
 
         self.assertIn("ensure ND_Core", resources)
         self.assertIn("ensure vi-hud", resources)
+        self.assertIn("ensure InversePower", resources)
+        self.assertIn("ensure DriveV", resources)
         self.assertIn("ensure [nd-pvp]", resources)
+        self.assertLess(resources.find("ensure InversePower"), resources.find("ensure DriveV"))
+        self.assertLess(resources.find("ensure DriveV"), resources.find("ensure [nd-pvp]"))
         self.assertLess(resources.find("ensure ND_Core"), resources.find("ensure vi-hud"))
         self.assertLess(resources.find("ensure ox_inventory"), resources.find("ensure vi-hud"))
         self.assertIn("ensure npwd_lostube", resources)
@@ -218,6 +248,9 @@ class RecipeTests(unittest.TestCase):
             "pvp-freedomstrike-crypto",
             "pvp-vehicle-inventory",
             "npwd_lostube",
+            "pvp-wanted-search",
+            "pvp-store-robbery",
+            "pvp-gasmask-smoke",
         }
         present = {path.name for path in PACK_DIR.iterdir() if path.is_dir()}
         missing = required - present
@@ -254,6 +287,19 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("RewardAccount = 'bank'", freedom)
         self.assertIn("CreateDeathDrop", deathdrop)
         self.assertNotIn("baseevents:onPlayerDied", deathdrop)
+
+        search = (PACK_DIR / "pvp-wanted-search" / "config.lua").read_text(encoding="utf-8")
+        robbery = (PACK_DIR / "pvp-store-robbery" / "config.lua").read_text(encoding="utf-8")
+        gasmask = (PACK_DIR / "pvp-gasmask-smoke" / "client.lua").read_text(encoding="utf-8")
+        inverse = (RECIPE_DIR / "patches" / "inversepower_drivev_config.lua").read_text(encoding="utf-8")
+        self.assertIn("EscapeSeconds", search)
+        self.assertIn("[1] = 30", search)
+        self.assertIn("[5] = 90", search)
+        self.assertIn("PoliceResponseSeconds = 120", robbery)
+        self.assertIn("SilentAlarmSeconds = 60", robbery)
+        self.assertIn("pvp-smokegrenades", gasmask)
+        self.assertIn("AngleEnd = 15", inverse)
+        self.assertIn("SpeedStartTorqueMod = 2.0", inverse)
 
     def test_lua_files_parse(self):
         import subprocess
@@ -381,6 +427,10 @@ class NoticesTests(unittest.TestCase):
             "NPWD",
             "pma-voice",
             "vMenu",
+            "DriveV",
+            "InversePower",
+            "CombatTweaksNG",
+            "PermissionToLand",
             "vi-hud",
             "GPL-3.0",
             "You're free to use, modify and redistribute it under the GPL-3.0",

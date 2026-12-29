@@ -185,6 +185,22 @@ def shared_resource_tasks(vmenu_zip: str) -> str:
     dest: ./resources/[standalone]/vi-hud
 
   - action: download_file
+    url: https://github.com/JemmaSinclair/DriveV_Fivem_port/releases/download/7.4/DriveV.zip
+    path: ./tmp/DriveV.zip
+  - action: unzip
+    src: ./tmp/DriveV.zip
+    dest: ./tmp/DriveV-unpack
+  - action: move_path
+    src: ./tmp/DriveV-unpack/DriveV
+    dest: ./resources/[standalone]/DriveV
+
+  - action: download_github
+    src: https://github.com/Weilher420/InversePower_FiveM_Port
+    ref: main
+    subpath: InversePower
+    dest: ./resources/[standalone]/InversePower
+
+  - action: download_file
     url: {vmenu_zip}
     path: ./tmp/vMenu.zip
   - action: unzip
@@ -224,6 +240,7 @@ def patch_tasks(include_shared_cfgs: bool = True) -> str:
         + write_file_task("./resources/[scripts]/ND_Ambulance/data/death.lua", RECIPE / "patches" / "nd_ambulance_death.lua")
         + write_file_task("./resources/[scripts]/ND_Characters/data/configuration.lua", RECIPE / "patches" / "nd_characters_configuration.lua")
         + write_file_task("./resources/[standalone]/vi-hud/config.lua", RECIPE / "patches" / "vi_hud_config.lua")
+        + write_file_task("./resources/[standalone]/InversePower/config.lua", RECIPE / "patches" / "inversepower_drivev_config.lua")
         + write_file_task("./resources/[scripts]/npwd/config.json", RECIPE / "patches" / "npwd_config.json")
         + "  - action: replace_string\n"
         "    file: ./resources/[scripts]/ox_inventory/data/items.lua\n"

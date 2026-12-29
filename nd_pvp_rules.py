@@ -107,3 +107,22 @@ def death_action(action: str) -> dict:
 
 def freedomstrike_reward() -> dict:
     return {"account": "bank", "amount": FREEDOMSTRIKE_BANK_REWARD}
+
+
+WANTED_ESCAPE_SECONDS = {1: 30, 2: 45, 3: 60, 4: 75, 5: 90}
+STORE_POLICE_RESPONSE_SECONDS = 120
+STORE_SILENT_ALARM_SECONDS = 60
+STORE_RADIUS_METRES = 30.0
+
+
+def wanted_escape_seconds(stars: int) -> int:
+    stars = max(1, min(5, int(stars)))
+    return WANTED_ESCAPE_SECONDS[stars]
+
+
+def store_robbery_timer(violent: bool) -> int:
+    return STORE_SILENT_ALARM_SECONDS if violent else STORE_POLICE_RESPONSE_SECONDS
+
+
+def gasmask_ignores_smoke(wearing_gasmask: bool, inside_smoke: bool) -> bool:
+    return bool(wearing_gasmask and inside_smoke)
