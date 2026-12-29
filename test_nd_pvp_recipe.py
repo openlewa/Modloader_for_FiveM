@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Validate the ND-PvP txAdmin recipe, notices, and gameplay rules."""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+import yaml
+
+from nd_pvp_rules import (
+    can_pay,
+    consumable_effect,
+    death_action,
+    deduct_cost,
+    freedomstrike_reward,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+RECIPE_DIR = ROOT / "recipe"
+PACK_DIR = ROOT / "nd-pvp" / "resources" / "[nd-pvp]"
+NOTICES = ROOT / "third-party-notices.md"
+
+ALLOWED_ACTIONS = {
+    "download_github",
+    "download_file",
+    "unzip",
+    "move_path",
+    "copy_path",
+    "remove_path",
+    "ensure_dir",
+    "write_file",
+    "replace_string",
+    "connect_database",
+    "query_database",
+    "load_vars",
+}
+
+
+def load_recipe() -> dict:
+    path = RECIPE_DIR / "nd-pvp.yaml"
+    with path.open(encoding="utf-8") as handle:
+        data = yaml.safe_load(handle)
+    if not isinstance(data, dict):
+        raise AssertionError("recipe root must be a mapping")
+    return data
+
+
+class RuleTests(unittest.TestCase):
+    def test_food_heals_without_hunger(self):
+        effect = consumable_effect("burger")
+        self.assertIsNotNone(effect)
+        self.assertEqual(effect["kind"], "food")
+        self.assertGreater(effect["heal"], 0)
+        self.assertEqual(effect["hunger"], 0)
+        self.assertEqual(effect["thirst"], 0)
+
+    def test_water_restores_stamina_and_focus(self):
+        effect = consumable_effect("water")
+        self.assertIsNotNone(effect)
+        self.assertEqual(effect["kind"], "water")
+        self.assertEqual(effect["stamina"], 100)
+        self.assertGreater(effect["focus_ms"], 0)
+        self.assertLess(effect["timescale"], 1.0)
+        self.assertEqual(effect["thirst"], 0)
+
+    def test_unknown_item_has_no_effect(self):
+        self.assertIsNone(consumable_effect("lockpick"))
+
+    def test_revive_keeps_items_at_death_location(self):
+        action = death_action("revive")
+        self.assertEqual(action["cost"], 50)
+        self.assertTrue(action["keep_items"])
+        self.assertFalse(action["drop_inventory"])
+        self.assertEqual(action["destination"], "death_location")
+        self.assertFalse(action["needs_ambulance"])
+
+    def test_respawn_goes_to_hospital_and_drops(self):
+        action = death_action("respawn")
+        self.assertEqual(action["cost"], 15)
+        self.assertFalse(action["keep_items"])
+        self.assertTrue(action["drop_inventory"])
+        self.assertEqual(action["destination"], "hospital")
+
+    def test_payment_uses_cash_then_bank(self):
+        self.assertTrue(can_pay(10, 10, 15))
+        self.assertFalse(can_pay(5, 5, 15))
+        cash, bank, deducted = deduct_cost(10, 20, 15)
+        self.assertEqual((cash, bank, deducted), (0, 15, 15))
+
+    def test_freedomstrike_pays_bank(self):
+        reward = freedomstrike_reward()
+        self.assertEqual(reward["account"], "bank")
+        self.assertGreater(reward["amount"], 0)
+
+
+class RecipeTests(unittest.TestCase):
+    def test_recipe_file_exists_and_has_metadata(self):
+        recipe = load_recipe()
+        self.assertEqual(recipe.get("$engine"), 3)
+        self.assertIn(recipe.get("$onesync"), ("on", True))
+        self.assertTrue(recipe.get("name"))
+        self.assertTrue(recipe.get("author"))
+        self.assertIsInstance(recipe.get("tasks"), list)
+        self.assertGreater(len(recipe["tasks"]), 10)
+
+    def test_tasks_use_known_actions_and_download_targets(self):
+        recipe = load_recipe()
+        github_downloads = 0
+        for index, task in enumerate(recipe["tasks"], start=1):
+            self.assertIsInstance(task, dict, f"task {index} must be a mapping")
+            action = task.get("action")
+            self.assertIn(action, ALLOWED_ACTIONS, f"task {index} has unknown action {action}")
+            if action == "download_file":
+                self.assertTrue(task.get("url"), f"task {index} missing url")
+                path = str(task.get("path") or "")
+                self.assertTrue(path.startswith("./"), f"task {index} path must be relative")
+                self.assertFalse(path.endswith("/"), f"task {index} path must be a file")
+            if action == "download_github":
+                github_downloads += 1
+                self.assertTrue(task.get("src"), f"task {index} missing src")
+                self.assertTrue(task.get("dest"), f"task {index} missing dest")
+                self.assertTrue(task.get("ref"), f"task {index} should pin ref")
+            if action == "write_file":
+                self.assertTrue(task.get("file"), f"task {index} missing file")
+                self.assertIn("data", task, f"task {index} missing data")
+        self.assertGreaterEqual(github_downloads, 6)
+
+    def test_recipe_includes_nd_stack_vihud_and_pvp_pack(self):
+        text = (RECIPE_DIR / "nd-pvp.yaml").read_text(encoding="utf-8")
+        for needle in (
+            "ND_Core",
+            "ox_inventory",
+            "ox_lib",
+            "ND_Ambulance",
+            "ND_Status",
+            "vi-hud",
+            "[nd-pvp]",
+            "npwd",
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn("pvp-dual-weaponwheel", text)
+        self.assertNotIn("lemon-revive", text)
+        self.assertNotIn("qbx_core", text)
+
+    def test_cfg_files_exist_and_match_nd_pvp_rules(self):
+        server = (RECIPE_DIR / "server.cfg").read_text(encoding="utf-8")
+        inventory = (RECIPE_DIR / "inventory.cfg").read_text(encoding="utf-8")
+        resources = (RECIPE_DIR / "resources.cfg").read_text(encoding="utf-8")
+        ndcore = (RECIPE_DIR / "ndcore.cfg").read_text(encoding="utf-8")
+
+        self.assertIn("{{svLicense}}", server)
+        self.assertIn("{{dbConnectionString}}", server)
+        self.assertIn("exec ndcore.cfg", server)
+        self.assertIn("exec inventory.cfg", server)
+        self.assertIn("exec resources.cfg", server)
+        self.assertIn('set npwd:framework ndcore', server)
+        self.assertNotIn("secrets.cfg", server)
+
+        self.assertIn('setr inventory:framework "nd"', inventory)
+        self.assertIn("setr inventory:weaponWheelOverride false", inventory)
+
+        self.assertIn("ensure ND_Core", resources)
+        self.assertIn("ensure vi-hud", resources)
+        self.assertIn("ensure [nd-pvp]", resources)
+        self.assertLess(resources.find("ensure ND_Core"), resources.find("ensure vi-hud"))
+        self.assertLess(resources.find("ensure ox_inventory"), resources.find("ensure vi-hud"))
+        self.assertIn("ensure npwd_lostube", resources)
+        lostube_at = resources.find("ensure npwd_lostube")
+        npwd_at = resources.find("\nensure npwd\n")
+        self.assertGreaterEqual(npwd_at, 0)
+        self.assertLess(lostube_at, npwd_at)
+        self.assertNotIn("pvp-dual-weaponwheel", resources)
+        self.assertNotIn("qbx_core", resources)
+
+        self.assertIn("core:groups", ndcore)
+        self.assertNotIn("discordBotToken", ndcore.lower().replace(" ", ""))
+
+    def test_custom_pack_contains_required_resources_only(self):
+        required = {
+            "nd-pvp-bridge",
+            "nd-pvp-revive",
+            "nd-pvp-consumables",
+            "nd-pvp-vihud",
+            "pvp-deathdrop",
+            "pvp-freedomstrike-crypto",
+            "pvp-vehicle-inventory",
+            "npwd_lostube",
+        }
+        present = {path.name for path in PACK_DIR.iterdir() if path.is_dir()}
+        missing = required - present
+        self.assertFalse(missing, f"missing resources: {sorted(missing)}")
+        self.assertNotIn("pvp-dual-weaponwheel", present)
+        self.assertNotIn("lemon-revive", present)
+        self.assertNotIn("qb-no-needs (This does not work)", present)
+
+    def test_custom_lua_has_no_qbx_or_qbcore_hooks(self):
+        leftovers = []
+        for path in PACK_DIR.rglob("*.lua"):
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"qbx_core|qbx_vehicles|qbx_medical|QBCore|qb-core", text):
+                leftovers.append(str(path.relative_to(ROOT)))
+        self.assertEqual(leftovers, [])
+
+    def test_revive_and_consumable_lua_match_rules(self):
+        revive = (PACK_DIR / "nd-pvp-revive" / "config.lua").read_text(encoding="utf-8")
+        consumables = (PACK_DIR / "nd-pvp-consumables" / "config.lua").read_text(encoding="utf-8")
+        freedom = (PACK_DIR / "pvp-freedomstrike-crypto" / "config.lua").read_text(encoding="utf-8")
+        deathdrop = (PACK_DIR / "pvp-deathdrop" / "server.lua").read_text(encoding="utf-8")
+
+        self.assertIn("RespawnCost = 15", revive)
+        self.assertIn("ReviveCost = 50", revive)
+        self.assertIn("burger", consumables)
+        self.assertIn("water", consumables)
+        self.assertIn("RewardAccount = 'bank'", freedom)
+        self.assertIn("CreateDeathDrop", deathdrop)
+        self.assertNotIn("baseevents:onPlayerDied", deathdrop)
+
+    def test_lua_files_parse(self):
+        import subprocess
+
+        failures = []
+        for path in PACK_DIR.rglob("*.lua"):
+            source = path.read_text(encoding="utf-8")
+            # FiveM accepts `hash` literals; stock Lua does not.
+            sanitized = __import__("re").sub(r"`[^`]*`", '"hash"', source)
+            sanitized = sanitized.replace("+=", "=").replace("-=", "=").replace("*=", "=").replace("/=", "=")
+            result = subprocess.run(
+                ["lua", "-e", "assert(load(io.read('*a')))"],
+                input=sanitized,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                failures.append(f"{path}: {result.stderr.strip()}")
+        self.assertEqual(failures, [])
+
+
+class NoticesTests(unittest.TestCase):
+    def test_third_party_notices_cover_credits_and_vihud_gpl(self):
+        text = NOTICES.read_text(encoding="utf-8")
+        for needle in (
+            "ND_Core",
+            "ox_inventory",
+            "ox_lib",
+            "NPWD",
+            "pma-voice",
+            "vi-hud",
+            "GPL-3.0",
+            "You're free to use, modify and redistribute it under the GPL-3.0",
+            "escrow_ignore",
+            "Keep it that way if you repackage vi-hud",
+            "OmesDev",
+            "Andyyy",
+        ):
+            self.assertIn(needle, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
