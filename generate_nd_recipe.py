@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate recipe/nd-pvp.yaml from the checked-in cfg and patch files."""
+"""Generate recipe/nd-pvp.yaml and recipe/nd-pvp-enhanced.yaml from cfg and patch files."""
 
 from __future__ import annotations
 
@@ -7,6 +7,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / "recipe"
+
+LEGACY_VMENU_ZIP = (
+    "https://github.com/TomGrobbe/vMenu/releases/download/enhanced-v1.0.23/"
+    "vMenu-Enhanced-Legacy-v1.0.23.zip"
+)
+ENHANCED_VMENU_ZIP = (
+    "https://github.com/TomGrobbe/vMenu/releases/download/enhanced-v1.0.23/"
+    "vMenu-Enhanced-v1.0.23.zip"
+)
 
 
 def read(path: Path) -> str:
@@ -30,26 +39,8 @@ def yaml_block(text: str) -> str:
     return "".join(("      " + line if line.strip() else "\n") for line in text.splitlines(True))
 
 
-def main() -> None:
-    ox_items_search = "\t['scrapmetal'] = {\n\t\tlabel = 'Scrap Metal',\n\t\tweight = 80,\n\t},\n}\n"
-    ox_items_replace = (RECIPE / "patches" / "ox_inventory_drink_items.lua").read_text(encoding="utf-8")
-    chunks = [
-        """$engine: 3
-$onesync: "on"
-$minFxVersion: 7290
-name: ND-PvP
-version: 0.1.403-beta
-author: openlewa
-description: ND_Core recipe with PvP loops, vi-hud, hospital respawn and in-place revive.
-
-tasks:
-  - action: download_github
-    src: https://github.com/citizenfx/cfx-server-data
-    ref: master
-    subpath: resources
-    dest: ./resources/[default]
-
-  - action: download_file
+def shared_resource_tasks(vmenu_zip: str) -> str:
+    return f"""  - action: download_file
     url: https://github.com/andyyy7666/screenshot-basic/releases/latest/download/screenshot-basic.zip
     path: ./tmp/screenshot-basic.zip
   - action: unzip
@@ -194,7 +185,7 @@ tasks:
     dest: ./resources/[standalone]/vi-hud
 
   - action: download_file
-    url: https://github.com/TomGrobbe/vMenu/releases/download/enhanced-v1.0.23/vMenu-Enhanced-Legacy-v1.0.23.zip
+    url: {vmenu_zip}
     path: ./tmp/vMenu.zip
   - action: unzip
     src: ./tmp/vMenu.zip
@@ -214,28 +205,27 @@ tasks:
     src: ./tmp/vmenu-txadmin-files/txadmin-vmenu-enhanced-configuration.cfg
     dest: ./resources/vMenu.Enhanced/config/configuration.cfg
     overwrite: true
+"""
 
-  - action: download_file
-    url: https://raw.githubusercontent.com/ND-Framework/txadmin-recipe/main/logo.png
-    path: ./logo.png
 
-  - action: ensure_dir
-    path: ./resources/[nd-pvp]
-
-  - action: remove_path
-    path: ./resources/[standalone]/vi-hud/ox_inventory
-""",
-        write_file_task("./server.cfg", RECIPE / "server.cfg"),
-        write_file_task("./ndcore.cfg", RECIPE / "ndcore.cfg"),
-        write_file_task("./inventory.cfg", RECIPE / "inventory.cfg"),
-        write_file_task("./resources.cfg", RECIPE / "resources.cfg"),
-        write_file_task("./permissions.cfg", RECIPE / "permissions.cfg"),
-        write_file_task("./resources/[scripts]/ND_Status/config.lua", RECIPE / "patches" / "nd_status_config.lua"),
-        write_file_task("./resources/[scripts]/ND_Ambulance/data/death.lua", RECIPE / "patches" / "nd_ambulance_death.lua"),
-        write_file_task("./resources/[scripts]/ND_Characters/data/configuration.lua", RECIPE / "patches" / "nd_characters_configuration.lua"),
-        write_file_task("./resources/[standalone]/vi-hud/config.lua", RECIPE / "patches" / "vi_hud_config.lua"),
-        write_file_task("./resources/[scripts]/npwd/config.json", RECIPE / "patches" / "npwd_config.json"),
-        "  - action: replace_string\n"
+def patch_tasks(include_shared_cfgs: bool = True) -> str:
+    ox_items_search = "\t['scrapmetal'] = {\n\t\tlabel = 'Scrap Metal',\n\t\tweight = 80,\n\t},\n}\n"
+    ox_items_replace = (RECIPE / "patches" / "ox_inventory_drink_items.lua").read_text(encoding="utf-8")
+    shared = ""
+    if include_shared_cfgs:
+        shared = (
+            write_file_task("./ndcore.cfg", RECIPE / "ndcore.cfg")
+            + write_file_task("./inventory.cfg", RECIPE / "inventory.cfg")
+            + write_file_task("./resources.cfg", RECIPE / "resources.cfg")
+        )
+    return (
+        shared
+        + write_file_task("./resources/[scripts]/ND_Status/config.lua", RECIPE / "patches" / "nd_status_config.lua")
+        + write_file_task("./resources/[scripts]/ND_Ambulance/data/death.lua", RECIPE / "patches" / "nd_ambulance_death.lua")
+        + write_file_task("./resources/[scripts]/ND_Characters/data/configuration.lua", RECIPE / "patches" / "nd_characters_configuration.lua")
+        + write_file_task("./resources/[standalone]/vi-hud/config.lua", RECIPE / "patches" / "vi_hud_config.lua")
+        + write_file_task("./resources/[scripts]/npwd/config.json", RECIPE / "patches" / "npwd_config.json")
+        + "  - action: replace_string\n"
         "    file: ./resources/[scripts]/ox_inventory/data/items.lua\n"
         "    mode: literal\n"
         "    search: |\n"
@@ -252,10 +242,101 @@ tasks:
 
   - action: remove_path
     path: ./tmp
+"""
+    )
+
+
+def write_legacy_recipe() -> None:
+    chunks = [
+        """$engine: 3
+$onesync: "on"
+$minFxVersion: 7290
+name: ND-PvP
+version: 0.1.403-beta
+author: openlewa
+description: ND_Core recipe with PvP loops, vi-hud, hospital respawn and in-place revive.
+
+tasks:
+  - action: download_github
+    src: https://github.com/citizenfx/cfx-server-data
+    ref: master
+    subpath: resources
+    dest: ./resources/[default]
+
 """,
+        shared_resource_tasks(LEGACY_VMENU_ZIP),
+        """
+  - action: download_file
+    url: https://raw.githubusercontent.com/ND-Framework/txadmin-recipe/main/logo.png
+    path: ./logo.png
+
+  - action: ensure_dir
+    path: ./resources/[nd-pvp]
+
+  - action: remove_path
+    path: ./resources/[standalone]/vi-hud/ox_inventory
+""",
+        write_file_task("./server.cfg", RECIPE / "server.cfg"),
+        write_file_task("./ndcore.cfg", RECIPE / "ndcore.cfg"),
+        write_file_task("./inventory.cfg", RECIPE / "inventory.cfg"),
+        write_file_task("./resources.cfg", RECIPE / "resources.cfg"),
+        write_file_task("./permissions.cfg", RECIPE / "permissions.cfg"),
+        patch_tasks(include_shared_cfgs=False),
     ]
     (RECIPE / "nd-pvp.yaml").write_text("".join(chunks), encoding="utf-8")
     print("wrote", RECIPE / "nd-pvp.yaml")
+
+
+def write_enhanced_recipe() -> None:
+    chunks = [
+        """$engine: 3
+name: ND-PvP Enhanced
+version: 0.1.403-beta
+author: openlewa
+description: ND_Core recipe for FiveM for GTAV Enhanced, with PvP loops, vi-hud, hospital respawn and in-place revive.
+
+tasks:
+  - action: download_github
+    src: https://github.com/citizenfx/cfx-server-data
+    ref: master
+    subpath: resources
+    dest: ./tmp/cfx
+
+  - action: ensure_dir
+    path: ./resources
+
+  - action: move_path
+    src: ./tmp/cfx/[gamemodes]/basic-gamemode/
+    dest: ./resources/basic-gamemode/
+
+  - action: move_path
+    src: ./tmp/cfx/[managers]/mapmanager/
+    dest: ./resources/mapmanager/
+
+  - action: move_path
+    src: ./tmp/cfx/[managers]/spawnmanager/
+    dest: ./resources/spawnmanager/
+
+""",
+        shared_resource_tasks(ENHANCED_VMENU_ZIP),
+        """
+  - action: ensure_dir
+    path: ./resources/[nd-pvp]
+
+  - action: remove_path
+    path: ./resources/[standalone]/vi-hud/ox_inventory
+""",
+        write_file_task("./server.cfg", RECIPE / "server.enhanced.cfg"),
+        write_file_task("./permissions.cfg", RECIPE / "permissions.enhanced.cfg"),
+        patch_tasks(),
+    ]
+    (RECIPE / "nd-pvp-enhanced.yaml").write_text("".join(chunks), encoding="utf-8")
+    print("wrote", RECIPE / "nd-pvp-enhanced.yaml")
+
+
+def main() -> None:
+    write_legacy_recipe()
+    write_enhanced_recipe()
 
 
 if __name__ == "__main__":

@@ -39,8 +39,8 @@ ALLOWED_ACTIONS = {
 }
 
 
-def load_recipe() -> dict:
-    path = RECIPE_DIR / "nd-pvp.yaml"
+def load_recipe(name: str = "nd-pvp.yaml") -> dict:
+    path = RECIPE_DIR / name
     with path.open(encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
     if not isinstance(data, dict):
@@ -167,6 +167,14 @@ class RecipeTests(unittest.TestCase):
         self.assertNotIn("lemon-revive", text)
         self.assertNotIn("qbx_core", text)
 
+    def test_legacy_recipe_keeps_legacy_vmenu_and_gamebuild(self):
+        text = (RECIPE_DIR / "nd-pvp.yaml").read_text(encoding="utf-8")
+        server = (RECIPE_DIR / "server.cfg").read_text(encoding="utf-8")
+        self.assertIn("vMenu-Enhanced-Legacy-v1.0.23.zip", text)
+        self.assertNotIn("vMenu-Enhanced-v1.0.23.zip", text)
+        self.assertIn("sv_enforceGameBuild 3095", server)
+        self.assertIn("$minFxVersion: 7290", text)
+
     def test_cfg_files_exist_and_match_nd_pvp_rules(self):
         server = (RECIPE_DIR / "server.cfg").read_text(encoding="utf-8")
         inventory = (RECIPE_DIR / "inventory.cfg").read_text(encoding="utf-8")
@@ -267,6 +275,102 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(failures, [])
 
 
+class EnhancedRecipeTests(unittest.TestCase):
+    def test_enhanced_recipe_file_exists_and_has_metadata(self):
+        recipe = load_recipe("nd-pvp-enhanced.yaml")
+        self.assertEqual(recipe.get("$engine"), 3)
+        self.assertNotIn("$minFxVersion", recipe)
+        self.assertEqual(recipe.get("name"), "ND-PvP Enhanced")
+        self.assertTrue(recipe.get("author"))
+        self.assertIsInstance(recipe.get("tasks"), list)
+        self.assertGreater(len(recipe["tasks"]), 10)
+
+    def test_enhanced_tasks_use_known_actions(self):
+        recipe = load_recipe("nd-pvp-enhanced.yaml")
+        for index, task in enumerate(recipe["tasks"], start=1):
+            self.assertIsInstance(task, dict, f"task {index} must be a mapping")
+            action = task.get("action")
+            self.assertIn(action, ALLOWED_ACTIONS, f"task {index} has unknown action {action}")
+            if action == "download_file":
+                self.assertTrue(task.get("url"), f"task {index} missing url")
+                path = str(task.get("path") or "")
+                self.assertTrue(path.startswith("./"), f"task {index} path must be relative")
+                self.assertFalse(path.endswith("/"), f"task {index} path must be a file")
+            if action == "write_file":
+                self.assertTrue(task.get("file"), f"task {index} missing file")
+                self.assertIn("data", task, f"task {index} missing data")
+
+    def test_enhanced_recipe_uses_enhanced_vmenu_and_shared_stack(self):
+        text = (RECIPE_DIR / "nd-pvp-enhanced.yaml").read_text(encoding="utf-8")
+        for needle in (
+            "ND_Core",
+            "ox_inventory",
+            "ox_lib",
+            "ND_Ambulance",
+            "ND_Status",
+            "vi-hud",
+            "[nd-pvp]",
+            "npwd",
+            "grapejuice",
+            "vMenu-Enhanced-v1.0.23.zip",
+            "mapmanager",
+            "spawnmanager",
+            "basic-gamemode",
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn("vMenu-Enhanced-Legacy-v1.0.23.zip", text)
+        self.assertNotIn("pvp-dual-weaponwheel", text)
+        self.assertNotIn("qbx_core", text)
+        self.assertNotIn("sv_enforceGameBuild", text)
+        self.assertNotIn("$minFxVersion", text)
+
+    def test_enhanced_cfg_matches_cfx_server_rules(self):
+        server = (RECIPE_DIR / "server.enhanced.cfg").read_text(encoding="utf-8")
+        resources = (RECIPE_DIR / "resources.cfg").read_text(encoding="utf-8")
+        permissions = (RECIPE_DIR / "permissions.enhanced.cfg").read_text(encoding="utf-8")
+
+        self.assertIn("{{svLicense}}", server)
+        self.assertIn("{{dbConnectionString}}", server)
+        self.assertIn("{{serverEndpoints}}", server)
+        self.assertIn("portal.cfx.re/servers", server)
+        self.assertIn("voice_internal", server)
+        self.assertIn("setr sv_mumble true", server)
+        self.assertIn("set sv_syncTickRate 60", server)
+        self.assertIn("ensure mapmanager", server)
+        self.assertIn("ensure spawnmanager", server)
+        self.assertIn("ensure basic-gamemode", server)
+        self.assertIn("exec resources.cfg", server)
+        self.assertIn("exec permissions.cfg", server)
+        self.assertIn('set npwd:framework ndcore', server)
+        self.assertNotIn("sv_enforceGameBuild", server)
+        self.assertIsNone(re.search(r"(?m)^sv_hostname\b", server))
+        self.assertIsNone(re.search(r"(?m)^sets sv_projectName\b", server))
+        self.assertIsNone(re.search(r"(?m)^sets tags\b", server))
+        self.assertIsNone(re.search(r"(?m)^sets locale\b", server))
+        self.assertIsNone(re.search(r"(?m)^load_server_icon\b", server))
+        self.assertNotIn("ensure chat", server)
+        self.assertNotIn("ensure sessionmanager", server)
+        self.assertNotIn("ensure hardcap", server)
+        self.assertNotIn("secrets.cfg", server)
+
+        self.assertIn("ensure ND_Core", resources)
+        self.assertIn("ensure vi-hud", resources)
+        self.assertIn("ensure [nd-pvp]", resources)
+        self.assertIn("ensure vMenu.Enhanced", resources)
+
+        self.assertIn('setr vMenu.Enhanced.KeyBindings.MenuToggleKey "F3"', permissions)
+        self.assertIn("add_filesystem_permission vMenu.Enhanced write vMenu.Enhanced", permissions)
+
+    def test_lostube_opts_out_of_enhanced_nui_strict_mode(self):
+        manifest = (PACK_DIR / "npwd_lostube" / "fxmanifest.lua").read_text(encoding="utf-8")
+        self.assertIn("nui_callback_strict_mode 'false'", manifest)
+
+    def test_apply_script_selects_enhanced_permissions(self):
+        script = (RECIPE_DIR / "apply-nd-pvp.sh").read_text(encoding="utf-8")
+        self.assertIn("permissions.enhanced.cfg", script)
+        self.assertIn("voice_internal", script)
+
+
 class NoticesTests(unittest.TestCase):
     def test_third_party_notices_cover_credits_and_vihud_gpl(self):
         text = NOTICES.read_text(encoding="utf-8")
@@ -276,6 +380,7 @@ class NoticesTests(unittest.TestCase):
             "ox_lib",
             "NPWD",
             "pma-voice",
+            "vMenu",
             "vi-hud",
             "GPL-3.0",
             "You're free to use, modify and redistribute it under the GPL-3.0",
