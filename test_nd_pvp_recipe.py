@@ -15,6 +15,7 @@ from nd_pvp_rules import (
     death_action,
     deduct_cost,
     freedomstrike_reward,
+    tick_focus,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,14 +57,34 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(effect["hunger"], 0)
         self.assertEqual(effect["thirst"], 0)
 
-    def test_water_restores_stamina_and_focus(self):
-        effect = consumable_effect("water")
-        self.assertIsNotNone(effect)
-        self.assertEqual(effect["kind"], "water")
-        self.assertEqual(effect["stamina"], 100)
-        self.assertGreater(effect["focus_ms"], 0)
-        self.assertLess(effect["timescale"], 1.0)
-        self.assertEqual(effect["thirst"], 0)
+    def test_drinks_fill_stamina_and_focus_without_auto_slowmo(self):
+        for item in ("water", "sprunk", "coffee", "grapejuice"):
+            effect = consumable_effect(item)
+            self.assertIsNotNone(effect, item)
+            self.assertEqual(effect["kind"], "drink")
+            self.assertEqual(effect["stamina"], 100)
+            self.assertEqual(effect["focus"], 100)
+            self.assertFalse(effect["auto_slowmo"])
+            self.assertEqual(effect["thirst"], 0)
+
+    def test_alcohol_uses_nd_status_value(self):
+        effect = consumable_effect("beer")
+        self.assertEqual(effect["kind"], "alcohol")
+        self.assertGreater(effect["alcohol"], 0)
+        self.assertIsNone(consumable_effect("lockpick"))
+
+    def test_focus_drains_on_use_then_recovers(self):
+        value, active, recovering = tick_focus(100, True, 2.0, False)
+        self.assertTrue(active)
+        self.assertLess(value, 100)
+        value, active, recovering = tick_focus(1, True, 1.0, False)
+        self.assertEqual(value, 0)
+        self.assertFalse(active)
+        self.assertTrue(recovering)
+        value, active, recovering = tick_focus(0, False, 4.0, True)
+        self.assertGreater(value, 0)
+        self.assertFalse(active)
+        self.assertTrue(recovering)
 
     def test_unknown_item_has_no_effect(self):
         self.assertIsNone(consumable_effect("lockpick"))
@@ -138,6 +159,8 @@ class RecipeTests(unittest.TestCase):
             "vi-hud",
             "[nd-pvp]",
             "npwd",
+            "ox_inventory/data/items.lua",
+            "grapejuice",
         ):
             self.assertIn(needle, text)
         self.assertNotIn("pvp-dual-weaponwheel", text)
@@ -213,6 +236,13 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("ReviveCost = 50", revive)
         self.assertIn("burger", consumables)
         self.assertIn("water", consumables)
+        self.assertIn("coffee", consumables)
+        self.assertIn("grapejuice", consumables)
+        self.assertIn("beer", consumables)
+        self.assertIn("FocusKey", consumables)
+        consumable_client = (PACK_DIR / "nd-pvp-consumables" / "client.lua").read_text(encoding="utf-8")
+        self.assertIn("lib.addKeybind", consumable_client)
+        self.assertNotIn("applyWater", consumable_client)
         self.assertIn("RewardAccount = 'bank'", freedom)
         self.assertIn("CreateDeathDrop", deathdrop)
         self.assertNotIn("baseevents:onPlayerDied", deathdrop)

@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 FOOD_ITEMS = {"burger", "testburger", "mustard"}
-WATER_ITEMS = {"water", "sprunk"}
+DRINK_ITEMS = {"water", "sprunk", "coffee", "grapejuice"}
+ALCOHOL_ITEMS = {
+    "beer": 15,
+    "wine": 20,
+    "whiskey": 25,
+    "vodka": 30,
+}
 
 RESPAWN_COST = 15
 REVIVE_COST = 50
 FREEDOMSTRIKE_BANK_REWARD = 150
 FOOD_HEAL = 25
 WATER_STAMINA = 100
-FOCUS_DURATION_MS = 8000
+FOCUS_MAX = 100
+FOCUS_DRAIN_PER_SECOND = 12.5
+FOCUS_RECOVER_PER_SECOND = 5.0
 FOCUS_TIMESCALE = 0.65
 
 
@@ -23,16 +31,40 @@ def consumable_effect(item_name: str) -> dict | None:
             "hunger": 0,
             "thirst": 0,
         }
-    if name in WATER_ITEMS:
+    if name in DRINK_ITEMS:
         return {
-            "kind": "water",
+            "kind": "drink",
             "stamina": WATER_STAMINA,
-            "focus_ms": FOCUS_DURATION_MS,
-            "timescale": FOCUS_TIMESCALE,
+            "focus": FOCUS_MAX,
+            "auto_slowmo": False,
+            "hunger": 0,
+            "thirst": 0,
+        }
+    if name in ALCOHOL_ITEMS:
+        return {
+            "kind": "alcohol",
+            "alcohol": ALCOHOL_ITEMS[name],
             "hunger": 0,
             "thirst": 0,
         }
     return None
+
+
+def tick_focus(value: float, active: bool, dt: float, recovering: bool) -> tuple[float, bool, bool]:
+    """Return (value, active, recovering). Slow-mo only while active and value > 0."""
+    value = max(0.0, min(float(FOCUS_MAX), float(value)))
+    dt = max(0.0, float(dt))
+    if active:
+        value = max(0.0, value - FOCUS_DRAIN_PER_SECOND * dt)
+        if value <= 0.0:
+            return 0.0, False, True
+        return value, True, False
+    if recovering:
+        value = min(float(FOCUS_MAX), value + FOCUS_RECOVER_PER_SECOND * dt)
+        if value >= FOCUS_MAX:
+            return float(FOCUS_MAX), False, False
+        return value, False, True
+    return value, False, False
 
 
 def can_pay(cash: int, bank: int, cost: int) -> bool:

@@ -24,7 +24,15 @@ def write_file_task(dest: str, source: Path) -> str:
     )
 
 
+def yaml_block(text: str) -> str:
+    if not text.endswith("\n"):
+        text += "\n"
+    return "".join(("      " + line if line.strip() else "\n") for line in text.splitlines(True))
+
+
 def main() -> None:
+    ox_items_search = "\t['scrapmetal'] = {\n\t\tlabel = 'Scrap Metal',\n\t\tweight = 80,\n\t},\n}\n"
+    ox_items_replace = (RECIPE / "patches" / "ox_inventory_drink_items.lua").read_text(encoding="utf-8")
     chunks = [
         """$engine: 3
 $onesync: "on"
@@ -227,7 +235,14 @@ tasks:
         write_file_task("./resources/[scripts]/ND_Characters/data/configuration.lua", RECIPE / "patches" / "nd_characters_configuration.lua"),
         write_file_task("./resources/[standalone]/vi-hud/config.lua", RECIPE / "patches" / "vi_hud_config.lua"),
         write_file_task("./resources/[scripts]/npwd/config.json", RECIPE / "patches" / "npwd_config.json"),
-        """  - action: replace_string
+        "  - action: replace_string\n"
+        "    file: ./resources/[scripts]/ox_inventory/data/items.lua\n"
+        "    mode: literal\n"
+        "    search: |\n"
+        + yaml_block(ox_items_search)
+        + "    replace: |\n"
+        + yaml_block(ox_items_replace)
+        + """  - action: replace_string
     file: ./resources/[dependencies]/ox_lib/resource/interface/client/notify.lua
     mode: literal
     search: "function lib.notify(data)"
