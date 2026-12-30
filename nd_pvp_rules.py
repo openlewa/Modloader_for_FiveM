@@ -142,3 +142,20 @@ def store_robbery_timer(violent: bool) -> int:
 
 def gasmask_ignores_smoke(wearing_gasmask: bool, inside_smoke: bool) -> bool:
     return bool(wearing_gasmask and inside_smoke)
+
+
+HOTZONE_CRATE_CASH = 50
+HOTZONE_ENEMY_COUNT = 15
+
+
+def hotzone_crate_count(enemy_count: int) -> int:
+    enemies = max(0, int(enemy_count))
+    return max(2, (enemies + 3) // 4)
+
+
+def hotzone_leave_allowed(elapsed_seconds: int, minimum_minutes: int = 15) -> bool:
+    return True
+
+
+def hotzone_combat_log_penalty(in_active_combat: bool) -> int:
+    return 0

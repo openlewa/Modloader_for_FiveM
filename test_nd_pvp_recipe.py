@@ -16,6 +16,9 @@ from nd_pvp_rules import (
     deduct_cost,
     freedomstrike_reward,
     gasmask_ignores_smoke,
+    hotzone_combat_log_penalty,
+    hotzone_crate_count,
+    hotzone_leave_allowed,
     store_robbery_timer,
     tick_focus,
     wanted_escape_seconds,
@@ -145,6 +148,12 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(gasmask_ignores_smoke(True, False))
         self.assertFalse(gasmask_ignores_smoke(False, True))
 
+    def test_hotzone_loot_leave_and_combat_log_rules(self):
+        self.assertEqual(hotzone_crate_count(15), 4)
+        self.assertEqual(hotzone_crate_count(8), 2)
+        self.assertTrue(hotzone_leave_allowed(0))
+        self.assertEqual(hotzone_combat_log_penalty(True), 0)
+
 
 class RecipeTests(unittest.TestCase):
     def test_recipe_file_exists_and_has_metadata(self):
@@ -264,6 +273,11 @@ class RecipeTests(unittest.TestCase):
             "pvp-wanted-search",
             "pvp-store-robbery",
             "pvp-gasmask-smoke",
+            "pvp-combat-hotzones-loot",
+            "pvp-combat-hotzones-Enemies",
+            "pvp-atv-dismount",
+            "pvp-roadblocks",
+            "pvp-swat-response",
         }
         present = {path.name for path in PACK_DIR.iterdir() if path.is_dir()}
         missing = required - present
@@ -317,6 +331,25 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("pvp-smokegrenades", gasmask)
         self.assertIn("AngleEnd = 15", inverse)
         self.assertIn("SpeedStartTorqueMod = 2.0", inverse)
+
+        zones = (PACK_DIR / "pvp-zones" / "config.lua").read_text(encoding="utf-8")
+        hotzone = (PACK_DIR / "pvp-combat-hotzones" / "server.lua").read_text(encoding="utf-8")
+        loot = (PACK_DIR / "pvp-combat-hotzones-loot" / "config.lua").read_text(encoding="utf-8")
+        enemies = (PACK_DIR / "pvp-combat-hotzones-Enemies" / "config.lua").read_text(encoding="utf-8")
+        robbery_client = (PACK_DIR / "pvp-store-robbery" / "client.lua").read_text(encoding="utf-8")
+        search_cfg = (PACK_DIR / "pvp-wanted-search" / "config.lua").read_text(encoding="utf-8")
+        self.assertEqual(zones.count("gang_attack_"), 50)
+        self.assertIn("hot_airport", zones)
+        self.assertNotIn("Verlassen erst nach", hotzone)
+        self.assertNotIn("hotzone-combat-log", hotzone)
+        self.assertIn("CashPerCrate = 50", loot)
+        self.assertIn("WEAPON_COMBATMG", loot)
+        self.assertIn("WEAPON_CARBINERIFLE", loot)
+        self.assertIn("burger", loot)
+        self.assertIn("MerryweatherModels", enemies)
+        self.assertIn("HelperModels", enemies)
+        self.assertIn("dispatchPoliceToStore", robbery_client)
+        self.assertIn("EnableSearchHints = false", search_cfg)
 
     def test_lua_files_parse(self):
         import subprocess
