@@ -109,15 +109,31 @@ def freedomstrike_reward() -> dict:
     return {"account": "bank", "amount": FREEDOMSTRIKE_BANK_REWARD}
 
 
-WANTED_ESCAPE_SECONDS = {1: 30, 2: 45, 3: 60, 4: 75, 5: 90}
+WANTED_OUTER_ESCAPE_SECONDS = {1: 30, 2: 45, 3: 60, 4: 75, 5: 90}
+WANTED_INNER_ESCAPE_SECONDS = {1: 60, 2: 80, 3: 100, 4: 150, 5: 180}
+WANTED_INNER_RADIUS_METRES = {1: 217.5, 2: 341.25, 3: 450.0, 4: 645.0, 5: 1275.0}
+WANTED_OUTER_RADIUS_SCALE = 1.5
+WANTED_OUTER_RESPOT_METRES = 3.0
 STORE_POLICE_RESPONSE_SECONDS = 120
 STORE_SILENT_ALARM_SECONDS = 60
 STORE_RADIUS_METRES = 30.0
 
 
-def wanted_escape_seconds(stars: int) -> int:
+def wanted_escape_seconds(stars: int, inside_inner: bool = False) -> int:
     stars = max(1, min(5, int(stars)))
-    return WANTED_ESCAPE_SECONDS[stars]
+    table = WANTED_INNER_ESCAPE_SECONDS if inside_inner else WANTED_OUTER_ESCAPE_SECONDS
+    return table[stars]
+
+
+def wanted_search_zone(stars: int, distance_metres: float) -> str:
+    stars = max(1, min(5, int(stars)))
+    if distance_metres <= WANTED_INNER_RADIUS_METRES[stars]:
+        return "inner"
+    return "outer"
+
+
+def wanted_outer_respot(distance_to_cop_or_emergency_vehicle: float) -> bool:
+    return distance_to_cop_or_emergency_vehicle <= WANTED_OUTER_RESPOT_METRES
 
 
 def store_robbery_timer(violent: bool) -> int:

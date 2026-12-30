@@ -19,6 +19,8 @@ from nd_pvp_rules import (
     store_robbery_timer,
     tick_focus,
     wanted_escape_seconds,
+    wanted_outer_respot,
+    wanted_search_zone,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +124,17 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(wanted_escape_seconds(1), 30)
         self.assertEqual(wanted_escape_seconds(3), 60)
         self.assertEqual(wanted_escape_seconds(5), 90)
+
+    def test_wanted_inner_and_outer_search_rules(self):
+        self.assertEqual(wanted_escape_seconds(1, inside_inner=True), 60)
+        self.assertEqual(wanted_escape_seconds(2, inside_inner=True), 80)
+        self.assertEqual(wanted_escape_seconds(3, inside_inner=True), 100)
+        self.assertEqual(wanted_escape_seconds(4, inside_inner=True), 150)
+        self.assertEqual(wanted_escape_seconds(5, inside_inner=True), 180)
+        self.assertEqual(wanted_search_zone(1, 217.5), "inner")
+        self.assertEqual(wanted_search_zone(1, 217.6), "outer")
+        self.assertTrue(wanted_outer_respot(3.0))
+        self.assertFalse(wanted_outer_respot(3.1))
 
     def test_store_robbery_timer_shortens_on_violence(self):
         self.assertEqual(store_robbery_timer(False), 120)
@@ -292,9 +305,13 @@ class RecipeTests(unittest.TestCase):
         robbery = (PACK_DIR / "pvp-store-robbery" / "config.lua").read_text(encoding="utf-8")
         gasmask = (PACK_DIR / "pvp-gasmask-smoke" / "client.lua").read_text(encoding="utf-8")
         inverse = (RECIPE_DIR / "patches" / "inversepower_drivev_config.lua").read_text(encoding="utf-8")
-        self.assertIn("EscapeSeconds", search)
+        self.assertIn("OuterEscapeSeconds", search)
+        self.assertIn("InnerEscapeSeconds", search)
         self.assertIn("[1] = 30", search)
         self.assertIn("[5] = 90", search)
+        self.assertIn("[1] = 60", search)
+        self.assertIn("[5] = 180", search)
+        self.assertIn("OuterRespotMetres = 3.0", search)
         self.assertIn("PoliceResponseSeconds = 120", robbery)
         self.assertIn("SilentAlarmSeconds = 60", robbery)
         self.assertIn("pvp-smokegrenades", gasmask)
