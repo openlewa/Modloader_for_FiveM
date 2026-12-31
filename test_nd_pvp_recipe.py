@@ -198,7 +198,7 @@ class RecipeTests(unittest.TestCase):
             "vi-hud",
             "[nd-pvp]",
             "npwd",
-            "npwd_pvp_ranks",
+            "npwd_stats",
             "ox_inventory/data/items.lua",
             "grapejuice",
         ):
@@ -251,9 +251,9 @@ class RecipeTests(unittest.TestCase):
         self.assertLess(resources.find("ensure ND_Core"), resources.find("ensure vi-hud"))
         self.assertLess(resources.find("ensure ox_inventory"), resources.find("ensure vi-hud"))
         self.assertIn("ensure npwd_lostube", resources)
-        self.assertIn("ensure npwd_pvp_ranks", resources)
+        self.assertIn("ensure npwd_stats", resources)
         lostube_at = resources.find("ensure npwd_lostube")
-        ranks_at = resources.find("ensure npwd_pvp_ranks")
+        ranks_at = resources.find("ensure npwd_stats")
         npwd_at = resources.find("\nensure npwd\n")
         self.assertGreaterEqual(npwd_at, 0)
         self.assertLess(lostube_at, npwd_at)
@@ -282,7 +282,8 @@ class RecipeTests(unittest.TestCase):
             "pvp-atv-dismount",
             "pvp-roadblocks",
             "pvp-swat-response",
-            "npwd_pvp_ranks",
+            "npwd_stats",
+            "pvp-fitness",
             "pvp-lung-capacity",
             "pvp-police-taser",
         }
@@ -358,15 +359,15 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("dispatchPoliceToStore", robbery_client)
         self.assertIn("EnableSearchHints = false", search_cfg)
 
-        ranks_manifest = (PACK_DIR / "npwd_pvp_ranks" / "fxmanifest.lua").read_text(encoding="utf-8")
-        ranks_client = (PACK_DIR / "npwd_pvp_ranks" / "client" / "client.lua").read_text(encoding="utf-8")
+        ranks_manifest = (PACK_DIR / "npwd_stats" / "fxmanifest.lua").read_text(encoding="utf-8")
+        ranks_client = (PACK_DIR / "npwd_stats" / "client" / "client.lua").read_text(encoding="utf-8")
         npwd_cfg = (RECIPE_DIR / "patches" / "npwd_config.json").read_text(encoding="utf-8")
         self.assertIn("nui_callback_strict_mode 'false'", ranks_manifest)
         self.assertIn("pvp_stats:server:getLeaderboard", ranks_client)
         self.assertIn("pvp_stats:server:getPlayerStats", ranks_client)
-        self.assertIn("npwd_pvp_ranks", npwd_cfg)
+        self.assertIn("npwd_stats", npwd_cfg)
 
-        ranks_app = (PACK_DIR / "npwd_pvp_ranks" / "src" / "App.tsx").read_text(encoding="utf-8")
+        ranks_app = (PACK_DIR / "npwd_stats" / "src" / "App.tsx").read_text(encoding="utf-8")
         killfeed_client = (PACK_DIR / "pvp-killfeed-stats" / "client.lua").read_text(encoding="utf-8")
         for label in ("Kills", "Tode", "Assists", "Kopfschüsse", "Trefferquote"):
             self.assertIn(label, ranks_app)
@@ -397,6 +398,80 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("GetPlayerWantedLevel", taser_client)
         self.assertIn("SetPedCanSwitchWeapon", taser_client)
         self.assertIn("GetPedType(ped) == 6", taser_client)
+
+    def test_stats_app_and_fitness_rules(self):
+        stats_dir = PACK_DIR / "npwd_stats"
+        self.assertTrue(stats_dir.is_dir())
+        self.assertFalse((PACK_DIR / "npwd_pvp_ranks").exists())
+
+        app = (stats_dir / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn(">Stats<", app)
+        self.assertIn("Fitness", app)
+        self.assertIn("Hotzones Stats", app)
+        self.assertIn("Laufen", app)
+        self.assertIn("Fahren", app)
+        self.assertIn("Schießen", app)
+        self.assertIn("Schwimmen", app)
+        self.assertIn("Lungenvolumen", app)
+        self.assertIn("Tägliche Ziele", app)
+        self.assertIn("Werte konnten nicht geladen werden.", app)
+        self.assertIn("1000 m", app)
+        self.assertIn("50 m", app)
+        for label in ("Kills", "Tode", "Assists", "Kopfschüsse", "Trefferquote"):
+            self.assertIn(label, app)
+
+        fitness_cfg = (PACK_DIR / "pvp-fitness" / "config.lua").read_text(encoding="utf-8")
+        self.assertIn("StartConstitution = 25", fitness_cfg)
+        self.assertIn("MaxConstitution = 100", fitness_cfg)
+        self.assertIn("GoalReward = 4", fitness_cfg)
+        self.assertIn("RunMeters = 1000", fitness_cfg)
+        self.assertIn("DriveMeters = 5000", fitness_cfg)
+        self.assertIn("ShootHits = 40", fitness_cfg)
+        self.assertIn("SwimMeters = 50", fitness_cfg)
+        self.assertIn("DiveSeconds = 60", fitness_cfg)
+        self.assertIn("MaxReportMeters = 80", fitness_cfg)
+        self.assertIn("MaxReportHits = 4", fitness_cfg)
+        self.assertIn("MaxReportDiveSeconds = 4", fitness_cfg)
+
+        fitness_server = (PACK_DIR / "pvp-fitness" / "server.lua").read_text(encoding="utf-8")
+        self.assertIn("Europe/Berlin", fitness_server)
+        self.assertIn("pvp_fitness", fitness_server)
+        self.assertIn("AddBonusSecond", fitness_server)
+        self.assertIn("GetMaxSeconds", fitness_server)
+        self.assertIn("< 80", fitness_server)
+        self.assertIn("ClampConstitution", fitness_server)
+
+        fitness_client = (PACK_DIR / "pvp-fitness" / "client.lua").read_text(encoding="utf-8")
+        self.assertIn("SetSwimMultiplierForPlayer", fitness_client)
+        self.assertIn("RestorePlayerStamina", fitness_client)
+        self.assertIn("GetRecoilMultiplier", fitness_client)
+
+        lung_server = (PACK_DIR / "pvp-lung-capacity" / "server.lua").read_text(encoding="utf-8")
+        self.assertIn("exports('AddBonusSecond'", lung_server)
+        self.assertIn("exports('GetMaxSeconds'", lung_server)
+        self.assertIn("math.max(row.maxSeconds, maxFromDive(row.diveSeconds))", lung_server)
+
+        balance = (PACK_DIR / "pvp-weapon-balance" / "client.lua").read_text(encoding="utf-8")
+        self.assertIn("GetRecoilMultiplier", balance)
+        self.assertIn("SetWeaponDamageModifierThisFrame(weapon, damageMultiplier)", balance)
+        self.assertNotIn("SetWeaponDamageModifierThisFrame(weapon, damageMultiplier *", balance)
+
+        for recipe_name in ("nd-pvp.yaml", "nd-pvp-enhanced.yaml"):
+            recipe_text = (RECIPE_DIR / recipe_name).read_text(encoding="utf-8")
+            self.assertIn("ensure npwd_stats", recipe_text)
+            self.assertIn("ensure pvp-fitness", recipe_text)
+            self.assertNotIn("npwd_pvp_ranks", recipe_text)
+
+        resources = (RECIPE_DIR / "resources.cfg").read_text(encoding="utf-8")
+        self.assertIn("ensure npwd_stats", resources)
+        self.assertIn("ensure pvp-fitness", resources)
+        self.assertNotIn("npwd_pvp_ranks", resources)
+        self.assertLess(resources.find("ensure npwd_stats"), resources.find("\nensure npwd\n"))
+        self.assertLess(resources.find("ensure pvp-fitness"), resources.find("ensure npwd_stats"))
+
+        npwd_cfg = (RECIPE_DIR / "patches" / "npwd_config.json").read_text(encoding="utf-8")
+        self.assertIn("npwd_stats", npwd_cfg)
+        self.assertNotIn("npwd_pvp_ranks", npwd_cfg)
 
     def test_lua_files_parse(self):
         import subprocess
@@ -454,7 +529,7 @@ class EnhancedRecipeTests(unittest.TestCase):
             "vi-hud",
             "[nd-pvp]",
             "npwd",
-            "npwd_pvp_ranks",
+            "npwd_stats",
             "grapejuice",
             "vMenu-Enhanced-v1.0.23.zip",
             "mapmanager",
