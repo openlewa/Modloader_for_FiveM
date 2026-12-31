@@ -398,6 +398,16 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("GetPlayerWantedLevel", taser_client)
         self.assertIn("SetPedCanSwitchWeapon", taser_client)
         self.assertIn("GetPedType(ped) == 6", taser_client)
+        self.assertIn("MinLaterDamage = 66", taser_cfg)
+        self.assertIn("MaxLaterDamage = 100", taser_cfg)
+        self.assertIn("SetWeaponDamageModifierThisFrame", taser_client)
+        self.assertIn("GetWeaponDamage", taser_client)
+        self.assertIn("HasPedBeenDamagedByWeapon", taser_client)
+        self.assertIn("ClearPedLastWeaponDamage", taser_client)
+        self.assertIn("math.random", taser_client)
+        self.assertIn("SetWeaponDamageModifier(taserHash, 1.0)", taser_client)
+        self.assertIn("stars <= 0", taser_client)
+        self.assertIn("resetTaserDamage", taser_client)
 
     def test_stats_app_and_fitness_rules(self):
         stats_dir = PACK_DIR / "npwd_stats"
