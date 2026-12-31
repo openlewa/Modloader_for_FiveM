@@ -53,6 +53,21 @@
       <button id="pickDstBtn">Select target (Server)</button>
       <button id="applyBtn">Apply selected changes</button>
     </div>
+    <div class="row" style="margin-top:10px;">
+      <button id="licensesBtn" class="secondary" type="button">Licenses</button>
+      <div class="hint">Credits and license notes live in <span class="mono">third-party-notices.md</span>.</div>
+    </div>
+  </div>
+
+  <div class="card" id="licensesDialog" hidden>
+    <h3>Licenses</h3>
+    <div class="hint">
+      ND_Core is GPL-3.0. ox_inventory and ox_lib keep their upstream licenses.
+      vi-hud is GPL-3.0 and stays unencrypted (`escrow_ignore`).
+      DriveV and InversePower are downloaded at deploy time.
+      Full credits: <span class="mono">third-party-notices.md</span>.
+    </div>
+    <button id="licensesCloseBtn" class="secondary" type="button" style="margin-top:10px;">Close</button>
   </div>
 
   <div class="card">
@@ -663,6 +678,12 @@
       log(`OK: Merge override saved -> ${rel}`, "ok");
     });
     document.getElementById("applyBtn").addEventListener("click", () => applyPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("licensesBtn").addEventListener("click", () => {
+      document.getElementById("licensesDialog").hidden = false;
+    });
+    document.getElementById("licensesCloseBtn").addEventListener("click", () => {
+      document.getElementById("licensesDialog").hidden = true;
+    });
 
     document.getElementById("generateManifestBtn").addEventListener("click", () => {
       if (!state.pack && !state.packMeta) {

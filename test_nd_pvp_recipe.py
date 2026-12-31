@@ -198,6 +198,7 @@ class RecipeTests(unittest.TestCase):
             "vi-hud",
             "[nd-pvp]",
             "npwd",
+            "npwd_pvp_ranks",
             "ox_inventory/data/items.lua",
             "grapejuice",
         ):
@@ -250,10 +251,13 @@ class RecipeTests(unittest.TestCase):
         self.assertLess(resources.find("ensure ND_Core"), resources.find("ensure vi-hud"))
         self.assertLess(resources.find("ensure ox_inventory"), resources.find("ensure vi-hud"))
         self.assertIn("ensure npwd_lostube", resources)
+        self.assertIn("ensure npwd_pvp_ranks", resources)
         lostube_at = resources.find("ensure npwd_lostube")
+        ranks_at = resources.find("ensure npwd_pvp_ranks")
         npwd_at = resources.find("\nensure npwd\n")
         self.assertGreaterEqual(npwd_at, 0)
         self.assertLess(lostube_at, npwd_at)
+        self.assertLess(ranks_at, npwd_at)
         self.assertNotIn("pvp-dual-weaponwheel", resources)
         self.assertNotIn("qbx_core", resources)
 
@@ -278,6 +282,9 @@ class RecipeTests(unittest.TestCase):
             "pvp-atv-dismount",
             "pvp-roadblocks",
             "pvp-swat-response",
+            "npwd_pvp_ranks",
+            "pvp-lung-capacity",
+            "pvp-police-taser",
         }
         present = {path.name for path in PACK_DIR.iterdir() if path.is_dir()}
         missing = required - present
@@ -351,6 +358,46 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("dispatchPoliceToStore", robbery_client)
         self.assertIn("EnableSearchHints = false", search_cfg)
 
+        ranks_manifest = (PACK_DIR / "npwd_pvp_ranks" / "fxmanifest.lua").read_text(encoding="utf-8")
+        ranks_client = (PACK_DIR / "npwd_pvp_ranks" / "client" / "client.lua").read_text(encoding="utf-8")
+        npwd_cfg = (RECIPE_DIR / "patches" / "npwd_config.json").read_text(encoding="utf-8")
+        self.assertIn("nui_callback_strict_mode 'false'", ranks_manifest)
+        self.assertIn("pvp_stats:server:getLeaderboard", ranks_client)
+        self.assertIn("pvp_stats:server:getPlayerStats", ranks_client)
+        self.assertIn("npwd_pvp_ranks", npwd_cfg)
+
+        ranks_app = (PACK_DIR / "npwd_pvp_ranks" / "src" / "App.tsx").read_text(encoding="utf-8")
+        killfeed_client = (PACK_DIR / "pvp-killfeed-stats" / "client.lua").read_text(encoding="utf-8")
+        for label in ("Kills", "Tode", "Assists", "Kopfschüsse", "Trefferquote"):
+            self.assertIn(label, ranks_app)
+            self.assertIn(label, killfeed_client)
+        self.assertNotIn("K:", ranks_app)
+        self.assertNotIn("ACC:", ranks_app)
+        self.assertNotIn("K:%d", killfeed_client)
+        self.assertNotIn("ACC:%s", killfeed_client)
+
+        lung_cfg = (PACK_DIR / "pvp-lung-capacity" / "config.lua").read_text(encoding="utf-8")
+        lung_client = (PACK_DIR / "pvp-lung-capacity" / "client.lua").read_text(encoding="utf-8")
+        lung_server = (PACK_DIR / "pvp-lung-capacity" / "server.lua").read_text(encoding="utf-8")
+        self.assertIn("StartSeconds", lung_cfg)
+        self.assertIn("MaxSeconds = 80", lung_cfg)
+        self.assertIn("UnlockEverySeconds", lung_cfg)
+        self.assertIn("SetPedMaxTimeUnderwater", lung_client)
+        self.assertIn("GetPlayerUnderwaterTimeRemaining", lung_client)
+        self.assertIn("IsPedSwimmingUnderWater", lung_client)
+        self.assertIn("Lungenvolumen", lung_client)
+        self.assertIn("Luft:", lung_client)
+        self.assertIn("pvp_lung_capacity", lung_server)
+
+        taser_cfg = (PACK_DIR / "pvp-police-taser" / "config.lua").read_text(encoding="utf-8")
+        taser_client = (PACK_DIR / "pvp-police-taser" / "client.lua").read_text(encoding="utf-8")
+        self.assertIn("MaxWantedLevel = 2", taser_cfg)
+        self.assertIn("WEAPON_STUNGUN", taser_client)
+        self.assertIn("playerIsOnFoot", taser_client)
+        self.assertIn("GetPlayerWantedLevel", taser_client)
+        self.assertIn("SetPedCanSwitchWeapon", taser_client)
+        self.assertIn("GetPedType(ped) == 6", taser_client)
+
     def test_lua_files_parse(self):
         import subprocess
 
@@ -407,6 +454,7 @@ class EnhancedRecipeTests(unittest.TestCase):
             "vi-hud",
             "[nd-pvp]",
             "npwd",
+            "npwd_pvp_ranks",
             "grapejuice",
             "vMenu-Enhanced-v1.0.23.zip",
             "mapmanager",
@@ -490,6 +538,31 @@ class NoticesTests(unittest.TestCase):
             "Andyyy",
         ):
             self.assertIn(needle, text)
+
+
+class RecipeInspectorTests(unittest.TestCase):
+    def test_inspector_summarizes_legacy_and_enhanced_recipes(self):
+        from inspect_nd_recipe import summarize_recipe_file
+
+        legacy = summarize_recipe_file(RECIPE_DIR / "nd-pvp.yaml")
+        enhanced = summarize_recipe_file(RECIPE_DIR / "nd-pvp-enhanced.yaml")
+        self.assertEqual(legacy["name"], "ND-PvP")
+        self.assertEqual(enhanced["name"], "ND-PvP Enhanced")
+        self.assertEqual(legacy["engine"], 3)
+        self.assertGreater(legacy["task_count"], 10)
+        self.assertIn("download_github", legacy["actions"])
+        self.assertIn("write_file", legacy["actions"])
+        self.assertTrue(any("ND_Core" in item for item in legacy["downloads"]))
+        self.assertTrue(any(path.endswith("server.cfg") for path in legacy["write_files"]))
+
+
+class WebAppLicenseTests(unittest.TestCase):
+    def test_webapp_exposes_licenses_dialog(self):
+        html = (ROOT / "tools" / "mod_loader_WebApp.html").read_text(encoding="utf-8")
+        self.assertIn('id="licensesBtn"', html)
+        self.assertIn('id="licensesDialog"', html)
+        self.assertIn("third-party-notices.md", html)
+        self.assertIn("GPL-3.0", html)
 
 
 if __name__ == "__main__":
