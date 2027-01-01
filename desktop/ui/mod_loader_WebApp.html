@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>mod_loader_WebApp</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #0f1115; color: #e7edf9; }
+    .card { max-width: 1280px; background: #171c25; border: 1px solid #2b3445; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    h2, h3, h4 { margin: 0 0 10px; }
+    h4 { font-size: 13px; color: #9eb6de; font-weight: 700; letter-spacing: 0.02em; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .box, .mod-item { border: 1px solid #334059; border-radius: 8px; padding: 10px; background: #0d1320; }
+    .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .hint { color: #98a9c7; font-size: 12px; margin-top: 6px; line-height: 1.45; }
+    .ok { color: #6ce7a7; } .warn { color: #ffd38d; } .err { color: #ff8f8f; }
+    button, input, select, textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #34435d; background: #0d1320; color: #e9edf5; padding: 9px 10px; }
+    button { cursor: pointer; border: none; background: #1b4cff; font-weight: 700; }
+    button.secondary { background: #2a3548; }
+    button:hover { filter: brightness(1.08); }
+    textarea { min-height: 240px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    #log { min-height: 160px; }
+    .chk { display: flex; gap: 8px; align-items: flex-start; }
+    .chk input { width: auto; margin-top: 2px; }
+    a { color: #84b9ff; }
+    .panel-head { margin-bottom: 6px; padding: 6px 8px; border-radius: 6px; background: #121826; border: 1px solid #2c3850; }
+    .cfg-bookmarks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .bookmark { width: auto; border: 1px solid #52617f; background: #101827; color: #dbe7ff; padding: 6px 10px; border-radius: 0; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); }
+    .errors-card { border: 1px solid #8a5a2b; background: #20160b; color: #ffe4be; border-radius: 10px; padding: 12px; margin-top: 10px; }
+    .error-item { border-top: 1px solid #5c4125; padding-top: 10px; margin-top: 10px; }
+    .error-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+    pre.mono { white-space: pre-wrap; border: 1px solid #34435d; border-radius: 8px; padding: 8px; background: #0d1320; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>mod_loader_WebApp</h2>
+    <div class="hint">
+      Replaces <span class="mono">pvp_pack_webapp</span> step by step.
+      Base folder = <span class="mono">txData/&lt;Example.base&gt;</span> (for example <span class="mono">txData/Qbox.base</span>), not just <span class="mono">txData</span>.
+      Packs with <span class="mono">modsldr.JSON5</span> control resources and Manifest v2 CFG patches. FiveM does not execute the manifest —
+      Runtime bleibt <span class="mono">ensure [Gruppe]</span>.
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <input id="srcLabel" readonly placeholder="Source (Mod Pack Base): not selected — e.g. txData/Qbox.base" />
+      <input id="dstLabel" readonly placeholder="Target (Server Base): not selected — e.g. txData/Qbox.base" />
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <button id="pickSrcBtn">Select source (Mod Pack / Repo)</button>
+      <button id="pickDstBtn">Select target (Server)</button>
+      <button id="applyBtn">Apply selected changes</button>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button id="licensesBtn" class="secondary" type="button">Licenses</button>
+      <div class="hint">Credits and license notes live in <span class="mono">third-party-notices.md</span>.</div>
+    </div>
+  </div>
+
+  <div class="card" id="licensesDialog" hidden>
+    <h3>Licenses</h3>
+    <div class="hint">
+      ND_Core is GPL-3.0. ox_inventory and ox_lib keep their upstream licenses.
+      vi-hud is GPL-3.0 and stays unencrypted (`escrow_ignore`).
+      DriveV and InversePower are downloaded at deploy time.
+      Full credits: <span class="mono">third-party-notices.md</span>.
+    </div>
+    <button id="licensesCloseBtn" class="secondary" type="button" style="margin-top:10px;">Close</button>
+  </div>
+
+  <div class="card">
+    <h3>1. Pack selection</h3>
+    <div class="row3">
+      <select id="packSelect"></select>
+      <button id="loadPackBtn" class="secondary">Load pack / modsldr.JSON5</button>
+      <button id="reloadPackBtn" class="secondary">Reload</button>
+    </div>
+    <div class="hint" id="packHint">No pack loaded yet.</div>
+  </div>
+
+  <div class="card">
+    <h3>2. Resource selection</h3>
+    <div class="row3" style="margin-bottom:10px;">
+      <button id="selectAllBtn" class="secondary">Select all</button>
+      <button id="selectNoneBtn" class="secondary">Clear selection</button>
+      <button id="selectEnabledBtn" class="secondary">Manifest enabled only</button>
+    </div>
+    <div id="resourceList" class="mods"></div>
+  </div>
+
+  <div class="card">
+    <h3>3. Config transfer</h3>
+    <div class="row3">
+      <label class="chk"><input id="openCompareOnApply" type="checkbox" /> Load compare before apply</label>
+      <span class="hint">Manifest v2 patches drive CFG changes. Server values stay only when a patch sets <span class="mono">keepServerValue: true</span>.</span>
+      <span class="hint">Keys and identifiers stay in their target CFG files.</span>
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <select id="compareFileSelect"></select>
+      <button id="loadCompareBtn" class="secondary">Load compare</button>
+      <button id="saveOverrideBtn" class="secondary">Save merge override</button>
+    </div>
+    <div id="cfgBookmarks" class="cfg-bookmarks"></div>
+    <div id="patchErrors" class="errors-card" hidden></div>
+    <div class="split" style="margin-top:12px;">
+      <div>
+        <div class="panel-head"><h4>Mod Pack</h4></div>
+        <textarea id="srcText" placeholder="Content from Mod Pack source"></textarea>
+      </div>
+      <div>
+        <div class="panel-head"><h4>Currently on the server</h4></div>
+        <textarea id="dstText" placeholder="Current target server content"></textarea>
+      </div>
+      <div>
+        <div class="panel-head"><h4>Merge to server</h4></div>
+        <textarea id="mergedText" placeholder="Output written to server (editable)"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>4. modsldr.JSON5 (optional generate)</h3>
+    <div class="hint">For pack authors: generate a manifest preview from current selection and save it to the source.</div>
+    <div class="row3" style="margin-top:10px;">
+      <button id="generateManifestBtn" class="secondary">Generate manifest preview</button>
+      <button id="saveManifestBtn" class="secondary">Save modsldr.JSON5 to pack</button>
+      <button id="copyManifestBtn" class="secondary">Copy manifest</button>
+    </div>
+    <textarea id="manifestPreview" style="margin-top:10px; min-height:160px;" placeholder="modsldr.JSON5 Vorschau"></textarea>
+  </div>
+
+  <div class="card">
+    <h3>LOG</h3>
+    <textarea id="log" readonly placeholder="Actions and warnings appear here..."></textarea>
+  </div>
+
+  <script type="module">
+    import { ModLoaderCore } from "./mod_loader_core.mjs";
+    // Fallback when modsldr.JSON5 cannot be loaded.
+    const FALLBACK_PACK = {
+      format: "modsldr.JSON5",
+      version: 1,
+      pack: {
+        id: "Qbox-Fast-Paced-PvP-Gameplay",
+        label: "Qbox Fast-Paced PvP",
+        path: "resources/[Qbox-Fast-Paced-PvP-Gameplay]",
+        ensureGroup: "[Qbox-Fast-Paced-PvP-Gameplay]"
+      },
+      sections: [
+        { id: "lemon-revive", label: "lemon-revive (Lizenz)", enabled: true, resources: ["lemon-revive"], link: "https://github.com/808LEMON/lemon-revive-main/tree/main/lemon-revive-main" },
+        { id: "zones", label: "Zonen", enabled: true, resources: ["pvp-zones"] },
+        { id: "spawn-protection", label: "Spawn-Schutz", enabled: true, resources: ["pvp-spawn-protection"] },
+        { id: "combat-hotzones", label: "Hotzones", enabled: true, resources: ["pvp-combat-hotzones"] },
+        { id: "killfeed", label: "Killfeed", enabled: true, resources: ["pvp-killfeed-stats"] },
+        { id: "weapon-balance", label: "Waffen-Balance", enabled: true, resources: ["pvp-weapon-balance"] },
+        { id: "risk-reward", label: "Risk/Reward", enabled: true, resources: ["pvp-risk-reward"] },
+        { id: "deathdrop", label: "Deathdrop", enabled: true, resources: ["pvp-deathdrop"] },
+        { id: "shop-staff", label: "Shop-Staff", enabled: true, resources: ["pvp-shop-staff"] },
+        { id: "dual-weaponwheel", label: "Dual-Waffenrad", enabled: true, resources: ["pvp-dual-weaponwheel"] },
+        { id: "freedomstrike-crypto", label: "Freedom Strike Crypto", enabled: true, resources: ["pvp-freedomstrike-crypto"] },
+        { id: "police-vehicle-theft", label: "Polizei-Waffenklau", enabled: true, resources: ["pvp-police-vehicle-theft"] },
+        { id: "npc-retaliation", label: "NPC-Gegenwehr", enabled: true, resources: ["pvp-npc-retaliation"] },
+        { id: "wanted-plus", label: "Fahndung+", enabled: true, resources: ["pvp-wanted-plus"] },
+        { id: "smokegrenades", label: "Rauchgranaten", enabled: true, resources: ["pvp-smokegrenades"] },
+        { id: "player-detection", label: "Player Detection", enabled: true, resources: ["player_detection"] }
+      ]
+    };
+
+    const CORE_FILES = [
+      "server.cfg",
+      "ox.cfg",
+      "resources/[qbx]/qbx_core/config/server.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_hudcomponents/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_disableservices/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_ignore/config.lua",
+      "resources/[qbx]/qbx_smallresources/qbx_entitiesblacklist/config.lua",
+      "resources/[qbx]/qbx_density/client/main.lua",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "resources/[gamemods]/vMenu/config/addons.json",
+      "resources/[ox]/ox_inventory/data/shops.lua",
+      "resources/[npwd]/npwd/dist/html/index.html",
+      "resources/[npwd]/npwd/dist/html/assets/phone-scale-override.css",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/README.md",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
+    ];
+
+    const COMPARE_FILES = [
+      "server.cfg",
+      "ox.cfg",
+      "resources/[gamemods]/vMenu/config/permissions.cfg",
+      "resources/[gamemods]/vMenu/config/addons.json",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/player_detection/config/settings.json",
+      "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5"
+    ];
+
+    const KNOWN_PACKS = [
+      {
+        id: "qbox-pvp",
+        label: "Qbox Fast-Paced PvP",
+        manifestPath: "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5",
+        packRoot: "resources/[Qbox-Fast-Paced-PvP-Gameplay]"
+      }
+    ];
+
+    const EXTERNAL_HINTS = [
+      { id: "freedom-strike-download", label: "Freedom-Strike-Minigame (Download)", externalOnly: true, link: "https://github.com/openlewa/Freedom-Strike-Minigame" },
+      { id: "cuchi-computer-download", label: "cuchi_computer (Download)", externalOnly: true, link: "https://github.com/Cu-chi/cuchi_computer" }
+    ];
+
+    const state = {
+      srcBase: null,
+      dstBase: null,
+      pack: null,
+      packMeta: null,
+      modules: [],
+      manifestPreview: "",
+      manualOverrides: {},
+      patchPlan: null,
+      patchTargets: []
+    };
+
+    const srcLabel = document.getElementById("srcLabel");
+    const dstLabel = document.getElementById("dstLabel");
+    const packSelect = document.getElementById("packSelect");
+    const packHint = document.getElementById("packHint");
+    const resourceList = document.getElementById("resourceList");
+    const compareFileSelect = document.getElementById("compareFileSelect");
+    const logEl = document.getElementById("log");
+
+    function log(msg, cls = "") {
+      logEl.value += `${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+      if (cls) console.log(`[${cls}] ${msg}`);
+    }
+
+    function splitPath(relPath) {
+      return String(relPath).split("/").filter(Boolean);
+    }
+
+    async function getDirHandle(baseHandle, relDir, create = false) {
+      let cur = baseHandle;
+      for (const part of splitPath(relDir)) {
+        cur = await cur.getDirectoryHandle(part, { create });
+      }
+      return cur;
+    }
+
+    async function getParentDirAndName(baseHandle, relPath, create = false) {
+      const parts = splitPath(relPath);
+      const name = parts.pop();
+      const parentRel = parts.join("/");
+      const parent = parentRel ? await getDirHandle(baseHandle, parentRel, create) : baseHandle;
+      return { parent, name };
+    }
+
+    async function readTextIfExists(baseHandle, relPath) {
+      try {
+        const { parent, name } = await getParentDirAndName(baseHandle, relPath, false);
+        const fh = await parent.getFileHandle(name);
+        return await (await fh.getFile()).text();
+      } catch (_) {
+        return "";
+      }
+    }
+
+    async function writeText(baseHandle, relPath, content) {
+      const { parent, name } = await getParentDirAndName(baseHandle, relPath, true);
+      const fh = await parent.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(content);
+      await w.close();
+    }
+
+    async function copyFileBinary(srcBase, dstBase, relPath) {
+      const { parent: sp, name: sn } = await getParentDirAndName(srcBase, relPath, false);
+      const sf = await sp.getFileHandle(sn);
+      const file = await sf.getFile();
+      const { parent: dp, name: dn } = await getParentDirAndName(dstBase, relPath, true);
+      const df = await dp.getFileHandle(dn, { create: true });
+      const w = await df.createWritable();
+      await w.write(await file.arrayBuffer());
+      await w.close();
+    }
+
+    async function copyDirRecursive(srcDir, dstDir) {
+      for await (const [name, handle] of srcDir.entries()) {
+        if (handle.kind === "file") {
+          const file = await handle.getFile();
+          const out = await dstDir.getFileHandle(name, { create: true });
+          const w = await out.createWritable();
+          await w.write(await file.arrayBuffer());
+          await w.close();
+        } else {
+          const next = await dstDir.getDirectoryHandle(name, { create: true });
+          await copyDirRecursive(handle, next);
+        }
+      }
+    }
+
+    async function copyDirByPath(srcBase, dstBase, relPath) {
+      const srcDir = await getDirHandle(srcBase, relPath, false);
+      const { parent, name } = await getParentDirAndName(dstBase, relPath, true);
+      try { await parent.removeEntry(name, { recursive: true }); } catch (_) {}
+      const dstDir = await parent.getDirectoryHandle(name, { create: true });
+      await copyDirRecursive(srcDir, dstDir);
+    }
+
+    /** Minimal JSON5 → JSON for manifests (comments + trailing commas). */
+    function parseJson5(text) {
+      return ModLoaderCore.parseJson5Like(text);
+    }
+
+    function initPackSelect() {
+      packSelect.innerHTML = "";
+      for (const pack of KNOWN_PACKS) {
+        const o = document.createElement("option");
+        o.value = pack.id;
+        o.textContent = `${pack.label} (${pack.manifestPath})`;
+        packSelect.appendChild(o);
+      }
+    }
+
+    function initCompareSelect() {
+      compareFileSelect.innerHTML = "";
+      for (const rel of COMPARE_FILES) {
+        const o = document.createElement("option");
+        o.value = rel;
+        o.textContent = rel;
+        compareFileSelect.appendChild(o);
+      }
+    }
+
+    function resourcePath(packRoot, resourceName) {
+      return `${packRoot}/${resourceName}`;
+    }
+
+    function buildModulesFromPack(pack, packMeta) {
+      const packRoot = pack.pack?.path || packMeta.packRoot;
+      const modules = [];
+      for (const section of pack.sections || []) {
+        const resources = section.resources || [section.id];
+        for (const res of resources) {
+          modules.push({
+            id: section.id + "::" + res,
+            sectionId: section.id,
+            resource: res,
+            label: section.label || res,
+            enabled: section.enabled !== false,
+            path: resourcePath(packRoot, res),
+            notes: section.notes || "",
+            link: section.link || "",
+            requires: section.requires || [],
+            dependsOn: section.dependsOn || []
+          });
+        }
+      }
+      for (const ext of EXTERNAL_HINTS) {
+        modules.push({ ...ext, path: "(extern)", enabled: false, sectionId: ext.id, resource: ext.id });
+      }
+      return modules;
+    }
+
+    function renderResources() {
+      resourceList.innerHTML = "";
+      for (const mod of state.modules) {
+        const box = document.createElement("div");
+        box.className = "mod-item";
+        const checked = mod.externalOnly ? false : mod.enabled;
+        box.innerHTML = `
+          <label class="chk">
+            <input type="checkbox" id="res_${CSS.escape ? mod.id.replace(/[^a-zA-Z0-9_-]/g, '_') : mod.id}" data-mod-id="${mod.id}" ${checked ? "checked" : ""} ${mod.externalOnly ? "disabled" : ""} />
+            <span><b>${mod.label}</b> <span class="mono">(${mod.resource || mod.id})</span></span>
+          </label>
+          <div class="hint mono">${mod.path}</div>
+          ${mod.requires?.length ? `<div class="hint">requires: ${mod.requires.join(", ")}</div>` : ""}
+          ${mod.notes ? `<div class="hint">${mod.notes}</div>` : ""}
+          ${mod.link ? `<div class="hint">${mod.externalOnly ? "Download" : "Missing? Download"}: <a target="_blank" href="${mod.link}">${mod.link}</a></div>` : ""}
+        `;
+        // stable id without CSS.escape dependency issues
+        const input = box.querySelector("input");
+        input.id = `res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+        resourceList.appendChild(box);
+      }
+    }
+
+    function getSelectedModules() {
+      return state.modules.filter((mod) => {
+        if (mod.externalOnly) return false;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        return el && el.checked;
+      });
+    }
+
+    async function loadSelectedPack() {
+      if (!state.srcBase) {
+        log("ERROR: Select source first (Mod Pack base, e.g. txData/Qbox.base).", "err");
+        return;
+      }
+      const meta = KNOWN_PACKS.find((p) => p.id === packSelect.value) || KNOWN_PACKS[0];
+      state.packMeta = meta;
+      const raw = await readTextIfExists(state.srcBase, meta.manifestPath);
+      if (!raw) {
+        log(`WARN: ${meta.manifestPath} not found — using fallback pack.`, "warn");
+        state.pack = structuredClone(FALLBACK_PACK);
+      } else {
+        try {
+          state.pack = parseJson5(raw);
+          log(`OK: Pack loaded from ${meta.manifestPath}`, "ok");
+        } catch (err) {
+          log(`ERROR: modsldr.JSON5 Parse-Fehler: ${err.message || err}`, "err");
+          state.pack = structuredClone(FALLBACK_PACK);
+        }
+      }
+      state.modules = buildModulesFromPack(state.pack, meta);
+      renderResources();
+      const label = state.pack.pack?.label || meta.label;
+      const ensureGroup = state.pack.pack?.ensureGroup || "";
+      packHint.innerHTML = `Aktiv: <b>${label}</b> · Manifest: <span class="mono">${meta.manifestPath}</span>` +
+        (ensureGroup ? ` · Runtime: <span class="mono">ensure ${ensureGroup}</span>` : "");
+    }
+
+    async function readPatchTargetFiles(manifest) {
+      const files = {};
+      for (const patch of manifest.patches || []) {
+        if (!patch.target || files[patch.target] !== undefined) continue;
+        files[patch.target] = await readTextIfExists(state.dstBase, patch.target);
+      }
+      return files;
+    }
+
+    async function loadManifestV2Preview() {
+      if (!state.pack || state.pack.version !== 2) {
+        log("WARN: Manifest v2 patches are not available for this pack.", "warn");
+        return null;
+      }
+      const files = await readPatchTargetFiles(state.pack);
+      const plan = ModLoaderCore.applyManifestPatches(state.pack, files);
+      state.patchPlan = plan;
+      state.patchTargets = Object.keys(files);
+      renderPatchErrors(plan.errors);
+      return plan;
+    }
+
+    function renderCfgBookmarksForText(text) {
+      const ast = ModLoaderCore.parseCfg(text);
+      const box = document.getElementById("cfgBookmarks");
+      box.innerHTML = "";
+      for (const section of ast.sections) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "bookmark";
+        btn.textContent = `◇ ${section.title} ◇`;
+        btn.addEventListener("click", () => scrollCfgPanesToLine(section.startLine));
+        box.appendChild(btn);
+      }
+    }
+
+    function scrollCfgPanesToLine(lineNumber) {
+      for (const id of ["srcText", "dstText", "mergedText"]) {
+        const el = document.getElementById(id);
+        const lines = el.value.split(/\r?\n/).length || 1;
+        el.scrollTop = (Math.max(0, lineNumber - 1) / lines) * el.scrollHeight;
+      }
+    }
+
+    function renderPatchErrors(errors) {
+      const card = document.getElementById("patchErrors");
+      card.hidden = !errors.length;
+      card.innerHTML = errors.length ? "<h4>Errors / Manual Actions</h4>" : "";
+      for (const error of errors) {
+        const item = document.createElement("div");
+        item.className = "error-item";
+        item.innerHTML = `
+          <div><b>${error.target}</b></div>
+          <div>Patch: <span class="mono">${error.patchId}</span></div>
+          <div>Problem: ${error.message}</div>
+          ${error.context ? `<pre class="mono">${error.context}</pre>` : ""}
+          ${error.suggestion ? `<div>Suggested line:</div><pre class="mono">${error.suggestion}</pre>` : ""}
+          <div class="error-actions">
+            <button type="button" class="secondary" data-action="show">Show context</button>
+            <button type="button" class="secondary" data-action="copy">Copy suggestion</button>
+            <button type="button" class="secondary" data-action="insert">Insert into Merge editor</button>
+          </div>
+        `;
+        item.querySelector('[data-action="copy"]').addEventListener("click", () => navigator.clipboard.writeText(error.suggestion || ""));
+        item.querySelector('[data-action="insert"]').addEventListener("click", () => {
+          const merged = document.getElementById("mergedText");
+          merged.value = `${merged.value.replace(/\s*$/, "")}\n${error.suggestion || ""}\n`;
+        });
+        item.querySelector('[data-action="show"]').addEventListener("click", () => {
+          if (error.context) document.getElementById("dstText").value = error.context;
+        });
+        card.appendChild(item);
+      }
+    }
+
+    async function loadCompare() {
+      if (!state.srcBase || !state.dstBase) {
+        log("ERROR: Select source and target first.", "err");
+        return;
+      }
+      const rel = compareFileSelect.value;
+      const srcText = await readTextIfExists(state.srcBase, rel);
+      const dstText = await readTextIfExists(state.dstBase, rel);
+      document.getElementById("srcText").value = srcText;
+      document.getElementById("dstText").value = dstText;
+
+      let merged = srcText;
+      if (state.pack?.version === 2) {
+        const plan = await loadManifestV2Preview();
+        if (plan?.files?.[rel] !== undefined) merged = plan.files[rel];
+      }
+      if (state.manualOverrides[rel]) merged = state.manualOverrides[rel];
+      document.getElementById("mergedText").value = merged;
+      renderCfgBookmarksForText(dstText || srcText || merged);
+      log(`OK: Compare loaded -> ${rel}`, "ok");
+    }
+
+    async function applyPack() {
+      if (!state.srcBase || !state.dstBase) {
+        log("ERROR: Select source and target first (each txData/Qbox.base or similar).", "err");
+        return;
+      }
+      if (!state.pack) await loadSelectedPack();
+      if (document.getElementById("openCompareOnApply").checked) {
+        await loadCompare();
+      }
+
+      logEl.value = "";
+      log(`Source (Mod Pack): ${state.srcBase.name}`);
+      log(`Target (Server): ${state.dstBase.name}`);
+      log(`Pack: ${state.pack?.pack?.label || state.packMeta?.label || "?"}`);
+      log("");
+
+      const plan = state.pack?.version === 2 ? await loadManifestV2Preview() : null;
+      const errorTargets = new Set((plan?.errors || []).map((error) => error.target));
+      if (plan?.errors?.length) {
+        log(`WARN: ${plan.errors.length} manifest patch error(s). Files with errors will not be auto-written.`, "warn");
+      }
+      if (plan) {
+        for (const [target, content] of Object.entries(plan.files)) {
+          if (errorTargets.has(target) && !state.manualOverrides[target]) {
+            log(`WARN: ${target} has unresolved patch errors; not written automatically.`, "warn");
+            continue;
+          }
+          await writeText(state.dstBase, target, state.manualOverrides[target] || content);
+          log(`OK  : ${target} (Manifest v2 patches)`, "ok");
+        }
+      }
+
+      for (const rel of CORE_FILES) {
+        try {
+          if (plan && state.patchTargets.includes(rel)) {
+            log(`SKIP: ${rel} handled by Manifest v2 patches`, "ok");
+            continue;
+          }
+          if (state.manualOverrides[rel]) {
+            await writeText(state.dstBase, rel, state.manualOverrides[rel]);
+            log(`OK  : ${rel} (Override -> Merge to server)`, "ok");
+            continue;
+          }
+          await copyFileBinary(state.srcBase, state.dstBase, rel);
+          log(`OK  : ${rel}`, "ok");
+        } catch (err) {
+          log(`WARN: ${rel} (${err.message || err})`, "warn");
+        }
+      }
+
+      const selected = getSelectedModules();
+      for (const mod of selected) {
+        try {
+          await copyDirByPath(state.srcBase, state.dstBase, mod.path);
+          log(`OK  : ${mod.path}/`, "ok");
+        } catch (err) {
+          log(`WARN: Missing resource -> ${mod.path}`, "warn");
+          if (mod.link) log(`LINK: ${mod.link}`, "warn");
+        }
+      }
+
+      for (const mod of state.modules.filter((m) => m.externalOnly)) {
+        if (mod.link) log(`INFO: Extern: ${mod.label} → ${mod.link}`, "warn");
+      }
+
+      log("");
+      log("Done. Restart the server afterwards.", "ok");
+    }
+
+    function json5Escape(str) {
+      return String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    }
+
+    function buildManifestFromSelection() {
+      const selected = getSelectedModules();
+      const packRoot = state.pack?.pack?.path || state.packMeta?.packRoot || "resources/[Qbox-Fast-Paced-PvP-Gameplay]";
+      const groupName = packRoot.split("/").pop();
+      const packId = (state.pack?.pack?.id) || groupName.replace(/^\[|\]$/g, "");
+      const lines = [];
+      lines.push("{");
+      lines.push("  // modsldr.JSON5 — Pack-Manifest (NICHT von FiveM ausgeführt)");
+      lines.push(`  // generated_at: ${new Date().toISOString()}`);
+      lines.push('  format: "modsldr.JSON5",');
+      lines.push("  version: 1,");
+      lines.push("  pack: {");
+      lines.push(`    id: "${json5Escape(packId)}",`);
+      lines.push(`    label: "${json5Escape(state.pack?.pack?.label || groupName)}",`);
+      lines.push(`    path: "${json5Escape(packRoot)}",`);
+      lines.push(`    ensureGroup: "${json5Escape(state.pack?.pack?.ensureGroup || groupName)}",`);
+      lines.push("  },");
+      lines.push("  externalRequires: [],");
+      lines.push("  sections: [");
+      selected.forEach((mod, idx) => {
+        const comma = idx < selected.length - 1 ? "," : "";
+        lines.push("    {");
+        lines.push(`      id: "${json5Escape(mod.sectionId || mod.resource)}",`);
+        lines.push(`      label: "${json5Escape(mod.label)}",`);
+        lines.push("      enabled: true,");
+        lines.push(`      resources: ["${json5Escape(mod.resource)}"],`);
+        lines.push(`      dependsOn: [${(mod.dependsOn || []).map((d) => `"${json5Escape(d)}"`).join(", ")}],`);
+        lines.push(`      requires: [${(mod.requires || []).map((d) => `"${json5Escape(d)}"`).join(", ")}],`);
+        lines.push(`    }${comma}`);
+      });
+      lines.push("  ],");
+      lines.push("  recommendedEnsureOrder: [");
+      lines.push(`    "ensure ${json5Escape(state.pack?.pack?.ensureGroup || groupName)}",`);
+      lines.push("  ],");
+      lines.push("}");
+      lines.push("");
+      return lines.join("\n");
+    }
+
+    document.getElementById("pickSrcBtn").addEventListener("click", async () => {
+      try {
+        state.srcBase = await window.showDirectoryPicker({ mode: "readwrite" });
+        srcLabel.value = `Source (Mod Pack): ${state.srcBase.name}  <- e.g. txData/Qbox.base`;
+        log(`OK: Source selected -> ${state.srcBase.name}`, "ok");
+        await loadSelectedPack();
+      } catch (_) {}
+    });
+
+    document.getElementById("pickDstBtn").addEventListener("click", async () => {
+      try {
+        state.dstBase = await window.showDirectoryPicker({ mode: "readwrite" });
+        dstLabel.value = `Target (Server): ${state.dstBase.name}  <- e.g. txData/Qbox.base`;
+        log(`OK: Target selected -> ${state.dstBase.name}`, "ok");
+      } catch (_) {}
+    });
+
+    document.getElementById("loadPackBtn").addEventListener("click", () => loadSelectedPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("reloadPackBtn").addEventListener("click", () => loadSelectedPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+
+    document.getElementById("selectAllBtn").addEventListener("click", () => {
+      for (const mod of state.modules) {
+        if (mod.externalOnly) continue;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el) el.checked = true;
+      }
+    });
+    document.getElementById("selectNoneBtn").addEventListener("click", () => {
+      for (const mod of state.modules) {
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el && !el.disabled) el.checked = false;
+      }
+    });
+    document.getElementById("selectEnabledBtn").addEventListener("click", () => {
+      for (const mod of state.modules) {
+        if (mod.externalOnly) continue;
+        const el = document.getElementById(`res_${mod.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`);
+        if (el) el.checked = !!mod.enabled;
+      }
+    });
+
+    document.getElementById("loadCompareBtn").addEventListener("click", () => loadCompare().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("saveOverrideBtn").addEventListener("click", () => {
+      const rel = compareFileSelect.value;
+      state.manualOverrides[rel] = document.getElementById("mergedText").value;
+      log(`OK: Merge override saved -> ${rel}`, "ok");
+    });
+    document.getElementById("applyBtn").addEventListener("click", () => applyPack().catch((e) => log(`ERROR: ${e.message || e}`, "err")));
+    document.getElementById("licensesBtn").addEventListener("click", () => {
+      document.getElementById("licensesDialog").hidden = false;
+    });
+    document.getElementById("licensesCloseBtn").addEventListener("click", () => {
+      document.getElementById("licensesDialog").hidden = true;
+    });
+
+    document.getElementById("generateManifestBtn").addEventListener("click", () => {
+      if (!state.pack && !state.packMeta) {
+        log("WARN: Zuerst Pack laden.", "warn");
+        return;
+      }
+      state.manifestPreview = buildManifestFromSelection();
+      document.getElementById("manifestPreview").value = state.manifestPreview;
+      log("OK: Manifest-Vorschau aus Auswahl erzeugt.", "ok");
+    });
+    document.getElementById("saveManifestBtn").addEventListener("click", async () => {
+      try {
+        if (!state.srcBase) return log("ERROR: Source missing.", "err");
+        if (!state.manifestPreview) {
+          state.manifestPreview = buildManifestFromSelection();
+          document.getElementById("manifestPreview").value = state.manifestPreview;
+        }
+        const path = state.packMeta?.manifestPath || "resources/[Qbox-Fast-Paced-PvP-Gameplay]/modsldr.JSON5";
+        await writeText(state.srcBase, path, state.manifestPreview);
+        log(`OK: ${path} saved to source.`, "ok");
+      } catch (err) {
+        log(`ERROR: ${err.message || err}`, "err");
+      }
+    });
+    document.getElementById("copyManifestBtn").addEventListener("click", async () => {
+      try {
+        if (!state.manifestPreview) state.manifestPreview = buildManifestFromSelection();
+        await navigator.clipboard.writeText(state.manifestPreview);
+        log("OK: Manifest in Zwischenablage.", "ok");
+      } catch (err) {
+        log(`ERROR: ${err.message || err}`, "err");
+      }
+    });
+
+    initPackSelect();
+    initCompareSelect();
+    state.pack = structuredClone(FALLBACK_PACK);
+    state.packMeta = KNOWN_PACKS[0];
+    state.modules = buildModulesFromPack(state.pack, state.packMeta);
+    renderResources();
+    packHint.textContent = "Fallback pack active — select source and load pack for modsldr.JSON5.";
+    log("Ready. 1) Select source+target (txData/Qbox.base)  2) Load pack  3) Review resources/configs  4) Apply.");
+  </script>
+</body>
+</html>

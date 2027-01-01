@@ -1,0 +1,28 @@
+$engine: 3
+$onesync: on
+name: Sample OLFW Recipe
+version: "0.1"
+author: openlewa
+
+tasks:
+  - action: download_github
+    src: https://github.com/citizenfx/cfx-server-data
+    ref: master
+    subpath: resources
+    dest: ./resources/[default]
+
+  - action: download_file
+    url: https://github.com/overextended/ox_lib/releases/download/v3.29.0/ox_lib.zip
+    path: ./tmp/ox_lib.zip
+  - action: unzip
+    src: ./tmp/ox_lib.zip
+    dest: ./resources/[dependencies]/ox_lib
+
+  - action: download_github
+    src: AvarianKnight/pma-voice
+    ref: main
+    dest: ./resources/[dependencies]/pma-voice
+
+  - action: write_file
+    file: ./server.cfg
+    data: "# sample"

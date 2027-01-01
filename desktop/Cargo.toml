@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["core", "src-tauri"]
+
+# Allow `cargo test -p olfw-core` without building the Tauri app.
+default-members = ["core"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
