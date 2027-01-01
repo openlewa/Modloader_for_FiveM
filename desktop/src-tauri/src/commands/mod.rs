@@ -5,7 +5,7 @@ use olfw_core::types::{
     InstalledResource, RecipeParseResult, RecipeResource, ResourceVersionInfo, ServerScanResult,
     UpdatePlan, UpdateResult,
 };
-use olfw_core::{CoreError, Result};
+use olfw_core::Result;
 
 #[derive(Debug, Deserialize)]
 pub struct RecipeSource {
@@ -80,6 +80,3 @@ pub async fn execute_update(input: ExecuteUpdateInput) -> Result<UpdateResult> {
     olfw_core::update::execute_update(&input.plan, &input.server_path, &input.recipe_resource)
         .await
 }
-
-// Re-export so Tauri can serialize CoreError from commands.
-pub type AppResult<T> = std::result::Result<T, CoreError>;

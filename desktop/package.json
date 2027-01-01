@@ -4,8 +4,9 @@
   "description": "OLFW Mod-Loader Desktop App (Tauri 2)",
   "private": true,
   "scripts": {
-    "dev": "cargo tauri dev",
-    "build": "cargo tauri build",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
     "test": "cargo test -p olfw-core",
     "test:all": "cargo test --workspace"
   },

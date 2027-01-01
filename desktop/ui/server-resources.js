@@ -7,6 +7,17 @@
 
 const invoke = window.__TAURI__?.core?.invoke ?? (() => Promise.reject('Tauri not available'));
 
+async function pickDirectory() {
+  const pluginOpen = window.__TAURI_PLUGIN_DIALOG__?.open;
+  if (typeof pluginOpen === 'function') {
+    return pluginOpen({ directory: true, multiple: false });
+  }
+  if (typeof window.__TAURI__?.dialog?.open === 'function') {
+    return window.__TAURI__.dialog.open({ directory: true, multiple: false });
+  }
+  throw new Error('Dialog-Plugin nicht verfügbar');
+}
+
 // ─── State ────────────────────────────────────────────────────────────────────
 
 const state = {
@@ -79,7 +90,7 @@ function renderVersionTable(infos) {
 
 async function pickServerFolder() {
   try {
-    const selected = await window.__TAURI__?.dialog?.open({ directory: true, multiple: false });
+    const selected = await pickDirectory();
     if (selected) {
       state.serverPath = selected;
       $('sr-server-path').value = selected;
