@@ -1,0 +1,26 @@
+[package]
+name = "olfw-core"
+version = "0.1.0"
+description = "Pure-Rust core for OLFW Mod-Loader: recipe parsing, fxmanifest scan, lockfile, version compare, local update"
+authors = ["openlewa"]
+license = "GPL-3.0"
+edition = "2021"
+rust-version = "1.85"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+zip = "2"
+sha2 = "0.10"
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+walkdir = "2"
+anyhow = "1"
+thiserror = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

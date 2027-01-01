@@ -1,0 +1,15 @@
+{
+  "name": "olfw-mod-loader-desktop",
+  "version": "0.1.0",
+  "description": "OLFW Mod-Loader Desktop App (Tauri 2)",
+  "private": true,
+  "scripts": {
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build",
+    "test": "cargo test -p olfw-core",
+    "test:all": "cargo test --workspace"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OLFW Mod-Loader</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 0; background: #0b0e14; color: #e7edf9; min-height: 100vh; }
+    .topbar { display: flex; align-items: center; gap: 0; background: #111520; border-bottom: 1px solid #232d42; height: 48px; padding: 0 16px; }
+    .topbar h1 { font-size: 16px; font-weight: 700; color: #c2d4ff; margin: 0 20px 0 0; white-space: nowrap; }
+    .nav-btn { background: none; border: none; color: #98a9c7; font-size: 14px; font-weight: 600; padding: 0 14px; height: 48px; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
+    .nav-btn:hover { color: #dbe7ff; }
+    .nav-btn.active { color: #7ba9ff; border-bottom-color: #3c6aff; }
+    .page { display: none; }
+    .page.active { display: block; }
+    iframe { width: 100%; border: none; min-height: calc(100vh - 48px); }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>OLFW Mod-Loader</h1>
+    <button class="nav-btn active" data-page="server-resources">Server-Ressourcen</button>
+    <button class="nav-btn" data-page="mod-loader">Mod-Loader (WebApp)</button>
+  </div>
+
+  <div id="server-resources" class="page active">
+    <div id="sr-root"></div>
+  </div>
+
+  <div id="mod-loader" class="page">
+    <iframe src="mod_loader_WebApp.html" title="Mod-Loader WebApp"></iframe>
+  </div>
+
+  <script type="module">
+    const pages = document.querySelectorAll('.page');
+    const btns = document.querySelectorAll('.nav-btn');
+
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.page;
+        btns.forEach(b => b.classList.toggle('active', b === btn));
+        pages.forEach(p => p.classList.toggle('active', p.id === target));
+      });
+    });
+  </script>
+  <script src="server-resources.js" type="module"></script>
+</body>
+</html>
